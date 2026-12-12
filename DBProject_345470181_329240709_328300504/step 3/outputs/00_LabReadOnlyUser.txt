@@ -1,0 +1,13 @@
+DO
+GRANT
+GRANT
+GRANT
+   table_name   | privileges 
+----------------+------------
+ contains       | SELECT
+ lab_order      | SELECT
+ lab_technician | SELECT
+ lab_test       | SELECT
+ patient        | SELECT
+(5 rows)
+

@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local copies of SQL files with real passwords (Stage C)
+*.local.sql

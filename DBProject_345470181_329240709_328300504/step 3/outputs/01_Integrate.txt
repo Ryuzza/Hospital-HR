@@ -1,0 +1,24 @@
+BEGIN
+CREATE EXTENSION
+CREATE SERVER
+CREATE USER MAPPING
+CREATE SCHEMA
+IMPORT FOREIGN SCHEMA
+ALTER TABLE
+ALTER TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE FUNCTION
+CREATE TRIGGER
+INSERT 0 1
+INSERT 0 6
+INSERT 0 6
+INSERT 0 5
+INSERT 0 500
+INSERT 0 500
+COMMIT
+ hr_employees | linked_technicians | mapped_lab_departments | lab_technicians | lab_orders 
+--------------+--------------------+------------------------+-----------------+------------
+         1500 |                500 |                      6 |             500 |      20000
+(1 row)
+

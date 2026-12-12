@@ -1,0 +1,49 @@
+     side      |       table_name        | row_count 
+---------------+-------------------------+-----------
+ HR (local)    | department              |       507
+ HR (local)    | position                |       505
+ HR (local)    | employee                |      1500
+ HR (local)    | fulltime_employee       |       500
+ HR (local)    | parttime_employee       |       500
+ HR (local)    | contract                |     20000
+ HR (local)    | certification           |       500
+ HR (local)    | employee_certification  |      1677
+ HR (local)    | shift                   |       500
+ HR (local)    | employee_shift          |     19503
+ Link          | employee_lab_technician |       500
+ Link          | lab_department_map      |         6
+ Lab (foreign) | lab.patient             |      2000
+ Lab (foreign) | lab.lab_technician      |       500
+ Lab (foreign) | lab.lab_order           |     20000
+ Lab (foreign) | lab.lab_test            |       500
+ Lab (foreign) | lab.contains            |     40000
+(17 rows)
+
+ department_type | departments 
+-----------------+-------------
+ Administrative  |         500
+ Clinical        |           6
+ Laboratory      |           1
+(3 rows)
+
+                   check_name                    | problems 
+-------------------------------------------------+----------
+ link rows whose lab technician no longer exists |        0
+ lab technicians with no HR employee link        |        0
+ lab order departments with no HR department     |        0
+ links where HR name differs from lab name       |        0
+(4 rows)
+
+BEGIN
+SAVEPOINT
+ERROR:  Lab technician 999999 does not exist in the lab system
+CONTEXT:  PL/pgSQL function check_employee_lab_technician() line 12 at RAISE
+ROLLBACK
+SAVEPOINT
+ERROR:  Lab technician 1 is recorded in the lab as employee 5001, not 2
+CONTEXT:  PL/pgSQL function check_employee_lab_technician() line 17 at RAISE
+ROLLBACK
+SAVEPOINT
+ERROR:  foreign table "lab_order" does not allow updates
+ROLLBACK
+ROLLBACK

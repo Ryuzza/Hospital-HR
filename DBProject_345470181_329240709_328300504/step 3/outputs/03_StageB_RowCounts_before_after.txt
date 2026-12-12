@@ -1,0 +1,17 @@
+Stage B SELECT queries (step 2/Queries.sql) - number of rows returned
+before = HR database restored from step 2 backup (no integration)
+after  = integrated HR database (after Integrate.sql)
+
+query   before    after
+Q1A         35       35
+Q1B         35       35
+Q2A        709     1209
+Q2B        709     1209
+Q3A        210      210
+Q3B        210      210
+Q4A        969      969
+Q4B        969      969
+Q5          21       21
+Q6          11       11
+Q7         486      486
+Q8          16       16

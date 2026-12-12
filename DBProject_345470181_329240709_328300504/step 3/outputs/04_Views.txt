@@ -1,0 +1,92 @@
+CREATE VIEW
+CREATE VIEW
+ employee_id |      full_name      |                 email                  | hire_date  | department |              position               | pay_grade | technician_id |     specialty      | total_orders | completed_orders | open_orders | urgent_orders | tests_in_orders |    last_order_at    
+-------------+---------------------+----------------------------------------+------------+------------+-------------------------------------+-----------+---------------+--------------------+--------------+------------------+-------------+---------------+-----------------+---------------------
+        5001 | Sample Technician A | sample.technician.a5001@hospital.co.il | 2025-01-13 | Laboratory | Lab Technician - Hematology         |         6 |             1 | Hematology         |           40 |               14 |          26 |            14 |              80 | 2026-09-01 08:00:00
+        5002 | Sample Technician B | sample.technician.b5002@hospital.co.il | 2025-01-03 | Laboratory | Lab Technician - Biochemistry       |         6 |             2 | Biochemistry       |           42 |               14 |          28 |            15 |              84 | 2026-09-01 08:30:00
+        5003 | Sample Technician C | sample.technician.c5003@hospital.co.il | 2025-01-05 | Laboratory | Lab Technician - Microbiology       |         6 |             3 | Microbiology       |           40 |               13 |          27 |            13 |              80 | 2026-09-01 09:00:00
+        5004 | Sample Technician D | sample.technician.d5004@hospital.co.il | 2025-01-08 | Laboratory | Lab Technician - Immunology         |         6 |             4 | Immunology         |           42 |               15 |          27 |            15 |              84 | 2026-09-01 09:30:00
+        5005 | Sample Technician E | sample.technician.e5005@hospital.co.il | 2025-01-03 | Laboratory | Lab Technician - Clinical Chemistry |         6 |             5 | Clinical Chemistry |           44 |               13 |          31 |            13 |              88 | 2026-09-01 10:00:00
+        5006 | Sample Technician F | sample.technician.f5006@hospital.co.il | 2025-01-12 | Laboratory | Lab Technician - Hematology         |         6 |             6 | Hematology         |           39 |               13 |          26 |            13 |              78 | 2026-09-01 10:30:00
+        5007 | Sample Technician G | sample.technician.g5007@hospital.co.il | 2025-01-02 | Laboratory | Lab Technician - Biochemistry       |         6 |             7 | Biochemistry       |           39 |               13 |          26 |            13 |              78 | 2026-09-01 11:00:00
+        5008 | Sample Technician H | sample.technician.h5008@hospital.co.il | 2025-01-04 | Laboratory | Lab Technician - Microbiology       |         6 |             8 | Microbiology       |           42 |               13 |          29 |            13 |              84 | 2026-09-01 11:30:00
+        5009 | Sample Technician I | sample.technician.i5009@hospital.co.il | 2025-01-06 | Laboratory | Lab Technician - Immunology         |         6 |             9 | Immunology         |           41 |               13 |          28 |            13 |              82 | 2026-09-01 12:00:00
+        5010 | Sample Technician J | sample.technician.j5010@hospital.co.il | 2025-01-05 | Laboratory | Lab Technician - Clinical Chemistry |         6 |            10 | Clinical Chemistry |           43 |               14 |          29 |            14 |              86 | 2026-09-01 12:30:00
+(10 rows)
+
+ order_id |     ordered_at      | priority | order_status |   patient_name   | requested_department | hr_department_id | hr_department_type | technician_id |   technician_name   | technician_employee_id |         technician_position         |            technician_email            | tests | total_price 
+----------+---------------------+----------+--------------+------------------+----------------------+------------------+--------------------+---------------+---------------------+------------------------+-------------------------------------+----------------------------------------+-------+-------------
+        1 | 2026-09-01 08:00:00 |        1 | completed    | Sample Patient A | Emergency            |              503 | Clinical           |             1 | Sample Technician A |                   5001 | Lab Technician - Hematology         | sample.technician.a5001@hospital.co.il |     2 |       83.00
+        2 | 2026-09-01 08:30:00 |        1 | in_progress  | Sample Patient B | Internal Medicine    |              504 | Clinical           |             2 | Sample Technician B |                   5002 | Lab Technician - Biochemistry       | sample.technician.b5002@hospital.co.il |     2 |       77.00
+        3 | 2026-09-01 09:00:00 |        3 | pending      | Sample Patient C | Cardiology           |              502 | Clinical           |             3 | Sample Technician C |                   5003 | Lab Technician - Microbiology       | sample.technician.c5003@hospital.co.il |     2 |       72.00
+        4 | 2026-09-01 09:30:00 |        1 | completed    | Sample Patient D | Emergency            |              503 | Clinical           |             4 | Sample Technician D |                   5004 | Lab Technician - Immunology         | sample.technician.d5004@hospital.co.il |     2 |       60.00
+        5 | 2026-09-01 10:00:00 |        2 | in_progress  | Sample Patient E | Internal Medicine    |              504 | Clinical           |             5 | Sample Technician E |                   5005 | Lab Technician - Clinical Chemistry | sample.technician.e5005@hospital.co.il |     2 |       90.00
+        6 | 2026-09-01 10:30:00 |        3 | pending      | Sample Patient F |                      |                  |                    |             6 | Sample Technician F |                   5006 | Lab Technician - Hematology         | sample.technician.f5006@hospital.co.il |     2 |      155.00
+        7 | 2026-09-01 11:00:00 |        1 | completed    | Sample Patient G | Surgery              |              507 | Clinical           |             7 | Sample Technician G |                   5007 | Lab Technician - Biochemistry       | sample.technician.g5007@hospital.co.il |     2 |      205.00
+        8 | 2026-09-01 11:30:00 |        2 | in_progress  | Sample Patient H | Pediatrics           |              506 | Clinical           |             8 | Sample Technician H |                   5008 | Lab Technician - Microbiology       | sample.technician.h5008@hospital.co.il |     2 |      185.00
+        9 | 2026-09-01 12:00:00 |        3 | pending      | Sample Patient I | Internal Medicine    |              504 | Clinical           |             9 | Sample Technician I |                   5009 | Lab Technician - Immunology         | sample.technician.i5009@hospital.co.il |     2 |      160.00
+       10 | 2026-09-01 12:30:00 |        1 | completed    | Sample Patient J | Emergency            |              503 | Clinical           |            10 | Sample Technician J |                   5010 | Lab Technician - Clinical Chemistry | sample.technician.j5010@hospital.co.il |     2 |      133.00
+(10 rows)
+
+              position               | employees | avg_orders_per_employee | open_orders | avg_open_per_employee | max_open_of_one_employee 
+-------------------------------------+-----------+-------------------------+-------------+-----------------------+--------------------------
+ Lab Technician - Microbiology       |        99 |                    40.0 |        2649 |                  26.8 |                       31
+ Lab Technician - Biochemistry       |       103 |                    40.1 |        2750 |                  26.7 |                       30
+ Lab Technician - Hematology         |        93 |                    40.1 |        2480 |                  26.7 |                       30
+ Lab Technician - Clinical Chemistry |       110 |                    40.0 |        2937 |                  26.7 |                       31
+ Lab Technician - Immunology         |        95 |                    39.8 |        2517 |                  26.5 |                       29
+(5 rows)
+
+              position               | employee_id |      full_name      |                 email                  | hire_date  | open_orders | position_avg_open 
+-------------------------------------+-------------+---------------------+----------------------------------------+------------+-------------+-------------------
+ Lab Technician - Biochemistry       |        5053 | Dafna Mizrahi       | dafna.mizrahi5053@hospital.co.il       | 2025-01-05 |          30 |              26.7
+ Lab Technician - Biochemistry       |        5155 | Yuval Shapira       | yuval.shapira5155@hospital.co.il       | 2025-01-01 |          30 |              26.7
+ Lab Technician - Clinical Chemistry |        5005 | Sample Technician E | sample.technician.e5005@hospital.co.il | 2025-01-03 |          31 |              26.7
+ Lab Technician - Clinical Chemistry |        5276 | Ilan Edri           | ilan.edri5276@hospital.co.il           | 2025-01-01 |          30 |              26.7
+ Lab Technician - Clinical Chemistry |        5340 | Yael Shapira        | yael.shapira5340@hospital.co.il        | 2025-01-02 |          30 |              26.7
+ Lab Technician - Hematology         |        5439 | Lior Levi           | lior.levi5439@hospital.co.il           | 2025-01-10 |          30 |              26.7
+ Lab Technician - Hematology         |        5454 | Yael Rosen          | yael.rosen5454@hospital.co.il          | 2025-01-06 |          30 |              26.7
+ Lab Technician - Immunology         |        5271 | Dafna Avraham       | dafna.avraham5271@hospital.co.il       | 2025-01-02 |          29 |              26.5
+ Lab Technician - Immunology         |        5185 | Daniel Cohen        | daniel.cohen5185@hospital.co.il        | 2025-01-07 |          29 |              26.5
+ Lab Technician - Immunology         |        5032 | Ilan Avraham        | ilan.avraham5032@hospital.co.il        | 2025-01-06 |          29 |              26.5
+ Lab Technician - Immunology         |        5257 | Omer Edri           | omer.edri5257@hospital.co.il           | 2025-01-03 |          29 |              26.5
+ Lab Technician - Immunology         |        5490 | Omer Goldstein      | omer.goldstein5490@hospital.co.il      | 2025-01-12 |          29 |              26.5
+ Lab Technician - Immunology         |        5299 | Uri Friedman        | uri.friedman5299@hospital.co.il        | 2025-01-04 |          29 |              26.5
+ Lab Technician - Microbiology       |        5167 | Lior Cohen          | lior.cohen5167@hospital.co.il          | 2025-01-02 |          31 |              26.8
+ Lab Technician - Microbiology       |        5294 | Adi Edri            | adi.edri5294@hospital.co.il            | 2025-01-05 |          29 |              26.8
+ Lab Technician - Microbiology       |        5054 | Dafna Mizrahi       | dafna.mizrahi5054@hospital.co.il       | 2025-01-08 |          29 |              26.8
+ Lab Technician - Microbiology       |        5197 | Lior Refaeli        | lior.refaeli5197@hospital.co.il        | 2025-01-09 |          29 |              26.8
+ Lab Technician - Microbiology       |        5500 | Michael Barak       | michael.barak5500@hospital.co.il       | 2025-01-05 |          29 |              26.8
+ Lab Technician - Microbiology       |        5160 | Michael Shapira     | michael.shapira5160@hospital.co.il     | 2025-01-05 |          29 |              26.8
+ Lab Technician - Microbiology       |        5393 | Michael Yitzhak     | michael.yitzhak5393@hospital.co.il     | 2025-01-05 |          29 |              26.8
+ Lab Technician - Microbiology       |        5465 | Omer Mizrahi        | omer.mizrahi5465@hospital.co.il        | 2025-01-06 |          29 |              26.8
+ Lab Technician - Microbiology       |        5008 | Sample Technician H | sample.technician.h5008@hospital.co.il | 2025-01-04 |          29 |              26.8
+ Lab Technician - Microbiology       |        5245 | Shahar Cohen        | shahar.cohen5245@hospital.co.il        | 2025-01-06 |          29 |              26.8
+ Lab Technician - Microbiology       |        5350 | Yael Barak          | yael.barak5350@hospital.co.il          | 2025-01-07 |          29 |              26.8
+(24 rows)
+
+    department     | hr_department_id | hr_department_type | orders | completed | urgent_pct | total_price 
+-------------------+------------------+--------------------+--------+-----------+------------+-------------
+ Surgery           |              507 | Clinical           |   4468 |      1490 |       33.3 |   881214.00
+ Pediatrics        |              506 | Clinical           |   4484 |      1506 |       33.6 |   880853.50
+ Internal Medicine |              504 | Clinical           |   4462 |      1484 |       33.3 |   880723.50
+ Emergency         |              503 | Clinical           |   4490 |      1496 |       33.3 |   880670.00
+ (no department)   |                  |                    |   1787 |       595 |       33.3 |   351439.00
+ Orthopedics       |              505 | Clinical           |    166 |        51 |       30.7 |    31559.50
+ Cardiology        |              502 | Clinical           |    143 |        45 |       31.5 |    27555.50
+(7 rows)
+
+ technician_employee_id |   technician_name   |         technician_position         |            technician_email            | old_open_orders | oldest_open_order | open_value 
+------------------------+---------------------+-------------------------------------+----------------------------------------+-----------------+-------------------+------------
+                   5167 | Lior Cohen          | Lab Technician - Microbiology       | lior.cohen5167@hospital.co.il          |              31 | 2025-01-02        |    7702.00
+                   5005 | Sample Technician E | Lab Technician - Clinical Chemistry | sample.technician.e5005@hospital.co.il |              31 | 2025-01-10        |    6394.00
+                   5155 | Yuval Shapira       | Lab Technician - Biochemistry       | yuval.shapira5155@hospital.co.il       |              30 | 2025-01-01        |    8691.50
+                   5439 | Lior Levi           | Lab Technician - Hematology         | lior.levi5439@hospital.co.il           |              30 | 2025-01-10        |    5418.50
+                   5276 | Ilan Edri           | Lab Technician - Clinical Chemistry | ilan.edri5276@hospital.co.il           |              30 | 2025-01-01        |    4386.00
+                   5340 | Yael Shapira        | Lab Technician - Clinical Chemistry | yael.shapira5340@hospital.co.il        |              30 | 2025-01-02        |    3611.00
+                   5454 | Yael Rosen          | Lab Technician - Hematology         | yael.rosen5454@hospital.co.il          |              30 | 2025-01-06        |    3584.00
+                   5053 | Dafna Mizrahi       | Lab Technician - Biochemistry       | dafna.mizrahi5053@hospital.co.il       |              30 | 2025-01-05        |    3208.00
+                   5169 | Uri Cohen           | Lab Technician - Hematology         | uri.cohen5169@hospital.co.il           |              29 | 2025-01-14        |    9540.00
+                   5008 | Sample Technician H | Lab Technician - Microbiology       | sample.technician.h5008@hospital.co.il |              29 | 2025-01-04        |    9133.00
+(10 rows)
+

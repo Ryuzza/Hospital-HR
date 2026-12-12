@@ -947,3 +947,411 @@ File: `Index.sql`. לכל אינדקס הרצנו את אותה שאילתא ע�
 גיבוי מעודכן אחרי כל השינויים של שלב ב (המחיקות, העדכונים, האילוצים והאינדקסים), בשיטת שורת הפקודה (`pg_dump`). קובץ: `step 2/backup/backup2_2026-11-23.sql`. הבדיקה מראה שהגיבוי כולל את שלושת האילוצים החדשים ואת שלושת האינדקסים.
 
 ![backup2](DBProject_345470181_329240709_328300504/step%202/images/backup2.png)
+
+
+---
+
+# Stage C – Integration (method B: foreign tables) and views
+
+שיטת האינטגרציה: **ב׳ – Foreign Tables**. שני בסיסי הנתונים נשארים נפרדים. מסד ה-HR שלנו קורא את טבלאות המעבדה ישירות מהמסד שלהן בעזרת `postgres_fdw`, והקשר בין שתי המערכות נשמר ב**טבלאות מקשרות** במסד שלנו. אף טבלה קיימת לא נמחקה ולא נוצרה מחדש.
+
+## Table of contents (Stage C)
+1. [The system we received](#c1-the-system-we-received)
+2. [DSD of the received system](#c2-dsd-of-the-received-system)
+3. [Reverse engineering – from the DSD to the ERD](#c3-reverse-engineering--from-the-dsd-to-the-erd)
+4. [The two ERDs](#c4-the-two-erds)
+5. [Integrated ERD and design decisions](#c5-integrated-erd-and-design-decisions)
+6. [Integrate.sql – building the integrated database](#c6-integratesql--building-the-integrated-database)
+7. [Integrated DSD](#c7-integrated-dsd)
+8. [Checking the data](#c8-checking-the-data)
+9. [Stage B queries on the integrated database](#c9-stage-b-queries-on-the-integrated-database)
+10. [Views](#c10-views)
+11. [Backup 3](#c11-backup-3)
+12. [Running Stage C](#c12-running-stage-c)
+13. [Files and known limitations](#c13-files-and-known-limitations)
+
+Files in the `step 3` folder: `Integrate.sql`, `Views.sql`, `LabReadOnlyUser.sql`, `Verify.sql`, `backup3.sql`, `docker-compose.stage3.yml`, `diagrams/` (ERDPlus files and PNG), `images/` (outputs), `outputs/` (the full text output of every script), `lab_source/backup2.dump` (the backup we received).
+
+## C1. The system we received
+
+קיבלנו את מערכת **Hospital Lab Management** – מעבדת בית החולים (הריפו `DBProject07875`), כגיבוי `backup2.dump`: גיבוי PostgreSQL 17 בפורמט custom של בסיס הנתונים `hospital`, כולל הנתונים, האילוצים והאינדקסים של שלב ב׳ שלהם.
+
+| Table | Rows | Meaning |
+|-|-|-|
+| `patient` | 2,000 | מטופלים של המעבדה |
+| `lab_technician` | 500 | טכנאי מעבדה (5 התמחויות) |
+| `lab_order` | 20,000 | הזמנת בדיקות: מטופל, טכנאי אחראי, עדיפות, סטטוס, המחלקה המזמינה |
+| `lab_test` | 500 | קטלוג הבדיקות ומחירן |
+| `contains` | 40,000 | אילו בדיקות יש בכל הזמנה, הסטטוס והתוצאה של כל בדיקה |
+
+את מבנה הטבלאות קראנו מתוך הגיבוי עצמו: `pg_restore --schema-only backup2.dump` מחזיר את כל פקודות `CREATE TABLE`, המפתחות הראשיים, המפתחות הזרים, אילוצי ה-`CHECK` (`priority` בין 1 ל-3, `active` הוא 0 או 1, `standard_price >= 0`) והאינדקסים.
+
+## C2. DSD of the received system
+
+![Lab DSD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_DSD.png)
+
+קובץ ERDPlus: `step 3/diagrams/Lab_DSD.erdplus`.
+
+## C3. Reverse engineering – from the DSD to the ERD
+
+בשלב א׳ הפכנו ERD לסכמה רלציונית. כאן הולכים בכיוון ההפוך: מתחילים מהטבלאות, ובכל צעד שואלים "איזה כלל המרה יצר את הטבלה הזאת?". הכללים הפוכים לכללי ההמרה הרגילים.
+
+### האלגוריתם
+
+**קלט:** רשימת הטבלאות, ולכל טבלה: עמודות, `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`, `CHECK`. **פלט:** ERD (ישויות, תכונות, קשרים וריבוי).
+
+1. **סיווג כל טבלה לפי המפתח הראשי שלה:**
+   1. ה-PK לא מכיל אף מפתח זר ← **ישות חזקה** (Regular entity).
+   2. ה-PK הוא כולו מפתח זר לטבלה אחת אחרת ← **תת-ישות (ISA)** של הטבלה שאליה הוא מצביע, או הרחבה 1:1 שלה.
+   3. ה-PK מורכב ממפתח זר ועוד עמודה משלו ← **ישות חלשה**. העמודה הנוספת היא המפתח החלקי, והקשר לבעלים הוא קשר מזהה.
+   4. ה-PK מורכב **רק** ממפתחות זרים לשתי טבלאות (או יותר) ← זו לא ישות אלא **קשר M:N**. שאר העמודות של הטבלה הן **תכונות של הקשר**.
+2. **תכונות:** כל עמודה שאינה מפתח זר היא תכונה של הישות (או של הקשר, בטבלת קשר). עמודת ה-PK היא תכונת מפתח (קו תחתון). עמודה שמותרת בה `NULL` היא תכונה אופציונלית. `UNIQUE` הוא מפתח מועמד. `CHECK` מתאר את התחום של התכונה ונרשם בתיעוד.
+3. **קשרים 1:N:** כל מפתח זר שאינו חלק מה-PK הוא קשר 1:N. הטבלה שמכילה את המפתח הזר היא צד ה-N, והטבלה שאליה הוא מצביע היא צד ה-1.
+   - מפתח זר `NOT NULL` ← כל שורה חייבת שותף אחד בדיוק: (1,1) בצד ה-1.
+   - מפתח זר שמותר בו `NULL` ← (0,1).
+   - מפתח זר שהוא גם `UNIQUE` ← קשר **1:1**.
+   - הריבוי המינימלי בצד ה-N (0 או 1) לא נקבע מהסכמה. בודקים אותו לפי הנתונים ולפי משמעות המערכת.
+4. **שמות לקשרים:** כל קשר מקבל פועל שמתאר את משמעותו (`places`, `handles`, `contains`).
+5. **חיפוש קשרים "נסתרים":** עמודות שנראות כמו מפתח של משהו אחר אבל אין עליהן מפתח זר. ב-ERD של המערכת שקיבלנו הן נשארות תכונות רגילות, אבל הן המועמדות הראשונות לקשרים באינטגרציה.
+6. **בדיקה מול הנתונים:** שאילתות `NOT EXISTS` שבודקות אם יש שורות בלי שותף (למשל מטופל בלי הזמנות). התוצאה מאשרת או מתקנת את הריבוי המינימלי שבחרנו.
+
+### הפעלת האלגוריתם על מערכת המעבדה
+
+| Table | PK | Rule | Result in the ERD |
+|-|-|-|-|
+| `patient` | `patient_id` | 1.1 – no FK in the PK | entity `patient`; `phone`, `insurance_provider` are optional |
+| `lab_technician` | `technician_id` | 1.1 | entity `lab_technician`; `employee_id`, `specialty` are optional |
+| `lab_test` | `test_id` | 1.1 | entity `lab_test`; `standard_price` is optional |
+| `lab_order` | `order_id` | 1.1 | entity `lab_order`, plus two FKs outside the PK (step 3) |
+| `contains` | `(order_id, test_id)` | 1.4 – the PK is two FKs only | **M:N relationship** `contains` between `lab_order` and `lab_test`, with the attributes `test_status`, `result_summary` |
+
+- `lab_order.patient_id` – מפתח זר `NOT NULL` ← קשר `places`: מטופל (1,1) – הזמנות (0,N).
+- `lab_order.technician_id` – מפתח זר `NOT NULL` ← קשר `handles`: טכנאי (1,1) – הזמנות (0,N).
+- `contains` ← הזמנה מכילה (1,N) בדיקות. בחרנו מינימום 1 כי הזמנה ריקה חסרת משמעות. בדיקה יכולה להופיע ב-(0,N) הזמנות, כי בדיקה חדשה בקטלוג עדיין לא הוזמנה.
+- **בדיקה מול הנתונים (שלב 6):** אין מטופל בלי הזמנה, אין טכנאי בלי הזמנה, אין הזמנה בלי בדיקות, ואין בדיקה שאף פעם לא הוזמנה (כל הבדיקות החזירו 0). זה תואם את הריבוי שבחרנו.
+- **קשרים נסתרים (שלב 5):** `lab_technician.employee_id` הוא מספר עובד בלי מפתח זר – הפניה למערכת כוח אדם, כלומר אלינו. `lab_order.requested_department` הוא שם מחלקה כטקסט חופשי – הפניה למחלקה של בית החולים. שתי העמודות האלה הן הבסיס לאינטגרציה.
+
+![Lab ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.png)
+
+קובץ ERDPlus: `step 3/diagrams/Lab_ERD.erdplus`.
+
+## C4. The two ERDs
+
+| ERD שלנו – HR (שלב א׳) | ERD של המערכת שקיבלנו – Lab |
+|-|-|
+| ![HR ERD](DBProject_345470181_329240709_328300504/step%201/ERD.png) | ![Lab ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.png) |
+
+## C5. Integrated ERD and design decisions
+
+![Integrated ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_ERD.png)
+
+קובץ ERDPlus: `step 3/diagrams/Integrated_ERD.erdplus`. ה-ERD המשולב נבנה על הקובץ שלנו משלב א׳ (אותן ישויות ואותו מבנה). נוספו ישויות המעבדה, שני קשרים חדשים (באדום) והתכונה `department_type`. כדי שהקווים החדשים לא יחצו תכונות, הוזזו מעט ארבע תכונות של `employee` ו-`department`, בלי שינוי במודל.
+
+### Design decisions
+
+| Decision | Reason |
+|-|-|
+| **שיטה ב׳: שני מסדים נפרדים + `postgres_fdw`**. מסד ה-HR הוא הצד המקומי, ומסד המעבדה הוא הצד המרוחק. | המעבדה נשארת הבעלים של הנתונים שלה. אין העתקה ואין שתי גרסאות של אותו נתון. כל שאילתא שלנו רואה את המצב העדכני במעבדה. |
+| **קריאה בלבד:** השרת הזר מוגדר `updatable 'false'`, והחיבור נעשה עם המשתמש `lab_reader` שיש לו רק `SELECT`. | HR צריך לקרוא את נתוני המעבדה, לא לשנות אותם. שתי שכבות הגנה – בצד שלנו ובצד שלהם. |
+| טבלאות המעבדה מיובאות לסכמה נפרדת בשם **`lab`** (`lab.lab_order` וכו׳). | אין התנגשות בשמות, ותמיד ברור מאיזו מערכת מגיעה כל טבלה. |
+| **קשר חדש `works_as`: `employee` (1,1) – `lab_technician` (0,1).** | כל טכנאי מעבדה הוא עובד של בית החולים. עובד יכול להיות טכנאי אחד לכל היותר, ורוב העובדים אינם טכנאים. העמודה `employee_id` שכבר קיימת אצלם היא בדיוק ההפניה הזאת. |
+| `works_as` ממומש בטבלה מקשרת **`employee_lab_technician`**: `employee_id` הוא PK ו-FK לעובד, ו-`technician_id` הוא `UNIQUE`. תכונת הקשר: `linked_on`. | PostgreSQL לא מאפשר `FOREIGN KEY` לטבלה במסד אחר. לכן הצד שלנו נאכף ב-FK רגיל, והצד המרוחק נאכף ב**טריגר**. הטריגר בודק שהטכנאי קיים במעבדה, שהמעבדה רשמה לו את אותו מספר עובד, ושהשם זהה בשתי המערכות. |
+| **קליטת 500 הטכנאים כעובדי HR** עם `employee_id` שהמעבדה כבר שמרה (5001–5500). | המספרים האלה לא היו קיימים אצלנו. החלופה – לשייך את הטכנאים לעובדים הקיימים 1–1000 – נדחתה: השמות לא מתאימים (למשל "Uri Levi" מול "Reinhold Jayne"), והשיוך היה שרירותי. כך מספר העובד זהה בשתי המערכות. |
+| **קשר חדש `requests`: `department` (0,1) – `lab_order` (0,N).** | כל הזמנה מגיעה ממחלקה של בית החולים. ההשתתפות של ההזמנה אופציונלית, כי ב-1,787 הזמנות המחלקה ריקה (`NULL`). |
+| `requests` ממומש בטבלה מקשרת **`lab_department_map`**: שם המחלקה כפי שהמעבדה רושמת אותו ← `department_id` שלנו. | בקשר 1:N רגיל המפתח הזר היה עובר לצד ה-N (`lab_order`), אבל זו טבלה במסד אחר שאנחנו לא משנים. במקום זה הטבלה מתרגמת את הטקסט החופשי למחלקה אמיתית, וכמה שמות יכולים להצביע על אותה מחלקה. |
+| **7 מחלקות חדשות:** `Laboratory`, ומחלקה קלינית לכל שם שמופיע בהזמנות (Cardiology, Emergency, Internal Medicine, Orthopedics, Pediatrics, Surgery). | ב-HR היו רק 500 מחלקות מנהלתיות ("Department N"). רשימת המחלקות הקליניות נשלפה מנתוני המעבדה ולא הוקלדה ידנית. |
+| **תכונה חדשה `department.department_type`** (`Administrative` / `Clinical` / `Laboratory`), נוספה ב-`ALTER TABLE`, ברירת מחדל `Administrative`. | ה-ERD המשולב מבחין בין מחלקות מנהלתיות, מחלקות קליניות ששולחות הזמנות, והמעבדה עצמה. 500 המחלקות הקיימות קיבלו את ערך ברירת המחדל. |
+| **5 תפקידים חדשים** `Lab Technician - <specialty>`, דרגת שכר 6. | תפקיד לכל התמחות במעבדה. דרגה 6 היא דרגה של תפקיד מקצועי (Analyst) בטבלת התפקידים שלנו. |
+| ערכים ש-HR מחייב אבל המעבדה לא יודעת: `hire_date` = תאריך ההזמנה הראשונה של הטכנאי; `email` בתבנית שלנו `first.last<id>@hospital.co.il`; למחלקות החדשות `location = 'Main Hospital Building'`, `budget = 0`. | התאריך המוקדם ביותר שבו המעבדה מראה שהעובד עבד. התקציב 0 פירושו "עדיין לא הוקצה". ערכים אלה ברורים ומתועדים, ו-HR יעדכן אותם. |
+| **לא נוצרו לטכנאים שורות ב-`fulltime_employee` / `parttime_employee`, וגם לא חוזים.** | המעבדה לא יודעת אם טכנאי עובד במשרה מלאה או חלקית, ומה השכר שלו. לא המצאנו נתונים כאלה. ה-ISA אצלנו לא נאכף ב-SQL (ראו שלב א׳), ולכן אין שגיאה. |
+| `patient`, `lab_test` ו-`contains` נשארים של המעבדה בלבד. `contract`, `certification`, `shift` נשארים של HR בלבד. | אין להם מקבילה בצד השני. מטופלים אינם חלק ממערכת כוח האדם. |
+| העמודה `lab_technician.employee_id` נשארת במעבדה. | אנחנו לא משנים טבלאות של מערכת אחרת. הטריגר מוודא שהיא תמיד תואמת את הטבלה המקשרת. |
+
+## C6. Integrate.sql – building the integrated database
+
+הקובץ רץ **פעם אחת** על מסד ה-HR, בתוך טרנזקציה אחת (`BEGIN ... COMMIT`), כך שבמקרה של שגיאה שום דבר לא נשמר. לפני כן מריצים במסד המעבדה את `LabReadOnlyUser.sql`, שיוצר את המשתמש `lab_reader` עם הרשאת `SELECT` בלבד.
+
+| Part | Commands | What it does |
+|-|-|-|
+| 1 | `CREATE EXTENSION postgres_fdw`<br>`CREATE SERVER lab_server ... OPTIONS (host 'lab_db', dbname 'hospital', updatable 'false')`<br>`CREATE USER MAPPING ... (user 'lab_reader', password ...)` | החיבור למסד המעבדה: איפה הוא נמצא, ובאיזה משתמש מתחברים. הסיסמה לא נשמרת ב-Git (בקובץ יש `REPLACE_WITH_LAB_READER_PASSWORD`). |
+| 2 | `CREATE SCHEMA lab`<br>`IMPORT FOREIGN SCHEMA public LIMIT TO (...) FROM SERVER lab_server INTO lab` | יוצר 5 Foreign Tables. נוצרות רק **הגדרות** הטבלאות; השורות נשארות במסד המעבדה ונקראות בכל שאילתא. |
+| 3 | `ALTER TABLE department ADD COLUMN department_type ...`<br>`ALTER TABLE department ADD CONSTRAINT chk_department_type CHECK (...)` | שינוי טבלה קיימת לפי ה-ERD המשולב, בלי ליצור אותה מחדש. |
+| 4 | `CREATE TABLE employee_lab_technician`<br>`CREATE TABLE lab_department_map`<br>`CREATE FUNCTION check_employee_lab_technician()` + `CREATE TRIGGER` | שתי הטבלאות המקשרות, והטריגר שמחליף את המפתח הזר שלא ניתן ליצור בין שני מסדים. |
+| 5 | `INSERT ... SELECT ... FROM lab.lab_order / lab.lab_technician` | הנתונים: 7 מחלקות, 6 שורות מיפוי, 5 תפקידים, 500 עובדים ו-500 קישורים. **כל הערכים נשלפים ממסד המעבדה דרך ה-Foreign Tables** – לא הוקלדו ידנית. כל קישור נבדק בטריגר בזמן ההכנסה. |
+
+הרצה:
+
+![Integrate.sql run](DBProject_345470181_329240709_328300504/step%203/images/01_Integrate_Run.png)
+
+## C7. Integrated DSD
+
+![Integrated DSD](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_DSD.png)
+
+קובץ ERDPlus: `step 3/diagrams/Integrated_DSD.erdplus`. בכחול – טבלאות ה-HR הקיימות. באדום – שתי הטבלאות המקשרות ועמודה שנוספה ב-`ALTER TABLE`. בירוק – ה-Foreign Tables של המעבדה. החצים המקווקוים הם הפניות בין שני המסדים, שנבדקות בטריגר וב-`Verify.sql` ולא ב-`FOREIGN KEY`. ב-ERDPlus אין קו מקווקו, ולכן שם ההפניה `technician_id` מופיעה כמפתח זר רגיל.
+
+## C8. Checking the data
+
+`Verify.sql` בודק שבכל טבלה יש נתונים, שאין קישורים שבורים בין שני המסדים, ושהטריגר וההגנה על קריאה בלבד עובדים.
+
+**בכל 17 הטבלאות יש נתונים** – 10 טבלאות HR, 2 טבלאות מקשרות ו-5 טבלאות מעבדה:
+
+![Row counts](DBProject_345470181_329240709_328300504/step%203/images/02_Verify_RowCounts.png)
+
+**המחלקות החדשות, ו-0 קישורים שבורים** (כל טכנאי מקושר לעובד, כל שם מחלקה בהזמנות ממופה, והשמות זהים בשתי המערכות):
+
+![Broken links](DBProject_345470181_329240709_328300504/step%203/images/03_Verify_DepartmentTypes_BrokenLinks.png)
+
+**הטריגר דוחה קישור שגוי, ואי אפשר לשנות את נתוני המעבדה** (כל הבדיקות בתוך טרנזקציה שמסתיימת ב-`ROLLBACK`):
+
+![Trigger and read-only](DBProject_345470181_329240709_328300504/step%203/images/04_Verify_Trigger_ReadOnly.png)
+
+## C9. Stage B queries on the integrated database
+
+הרצנו את כל שאילתות ה-`SELECT` של שלב ב׳ (`step 2/Queries.sql`, Q1–Q8, כולל שתי הצורות של Q1–Q4) על המסד המשולב. להשוואה הרצנו אותן גם על עותק נקי של מסד ה-HR, ששוחזר מגיבוי שלב ב׳ לפני האינטגרציה. **כל השאילתות רצות בלי שגיאות**. הפלט המלא: `step 3/outputs/03_StageB_Queries_on_integrated_DB.txt`.
+
+![Stage B regression](DBProject_345470181_329240709_328300504/step%203/images/11_StageB_Regression.png)
+
+השינויים בתוצאות צפויים ונובעים מ-500 העובדים החדשים:
+- **Q2** (עובדים שלא עבדו משמרת לילה ב-3 החודשים האחרונים): 709 ← 1,209. לטכנאים אין משמרות במערכת ה-HR, ולכן כולם מופיעים. שתי הצורות של Q2 עדיין מחזירות תוצאה זהה.
+- **Q5** (גיוסים לפי שנה): מספר השורות לא השתנה (21). בשנת 2025 `total_hired` עלה מ-44 ל-544, ועמודות המשרה המלאה והחלקית לא השתנו, כי לטכנאים אין סוג משרה.
+- **Q3, Q7, Q8** לא השתנו, כי הן מבוססות על חוזים, ולטכנאים עדיין אין חוזים. גם **Q1, Q4, Q6** (הסמכות ומשמרות) לא השתנו.
+
+שאילתות ה-DELETE וה-UPDATE של שלב ב׳ לא הורצו שוב, כי הן משנות נתונים. הן נוגעות רק בטבלאות HR שהמבנה שלהן לא השתנה (מלבד העמודה החדשה ב-`department`, שלא מופיעה בהן).
+
+## C10. Views
+
+שני המבטים מחברים טבלאות HR, טבלה מקשרת וטבלאות מעבדה, כך שכל שורה משלבת נתונים משני המסדים. קוד: `step 3/Views.sql`.
+
+### View 1 – `v_hr_lab_staff` (the HR point of view)
+
+**תיאור:** שורה לכל טכנאי מעבדה **כעובד HR**: הרשומה שלו אצלנו (מחלקה, תפקיד, דרגת שכר, תאריך קליטה, אימייל) ביחד עם עומס העבודה שהמעבדה רושמת לו (מספר הזמנות, הזמנות שהושלמו, הזמנות פתוחות, הזמנות דחופות, מספר הבדיקות ותאריך ההזמנה האחרונה). מחלקת משאבי האנוש משתמשת בו להחלטות כוח אדם במעבדה. החיבור: `employee` ⨝ `department` ⨝ `position` ⨝ `employee_lab_technician` ⨝ `lab.lab_technician`, ועוד סיכום של `lab.lab_order` ו-`lab.contains` לכל טכנאי.
+
+```sql
+CREATE OR REPLACE VIEW v_hr_lab_staff AS
+SELECT e.employee_id, e.full_name, e.email, e.hire_date,
+       d.name AS department, p.title AS position, p.pay_grade,
+       l.technician_id, t.specialty,
+       COALESCE(w.total_orders, 0)     AS total_orders,
+       COALESCE(w.completed_orders, 0) AS completed_orders,
+       COALESCE(w.open_orders, 0)      AS open_orders,
+       COALESCE(w.urgent_orders, 0)    AS urgent_orders,
+       COALESCE(w.tests_in_orders, 0)  AS tests_in_orders,
+       w.last_order_at
+FROM employee e
+JOIN department d              ON d.department_id = e.department_id
+JOIN position p                ON p.position_id   = e.position_id
+JOIN employee_lab_technician l ON l.employee_id   = e.employee_id
+JOIN lab.lab_technician t      ON t.technician_id = l.technician_id
+LEFT JOIN (SELECT o.technician_id,
+                  COUNT(*)                                             AS total_orders,
+                  COUNT(*) FILTER (WHERE o.order_status = 'completed')  AS completed_orders,
+                  COUNT(*) FILTER (WHERE o.order_status <> 'completed') AS open_orders,
+                  COUNT(*) FILTER (WHERE o.priority = 1)                AS urgent_orders,
+                  SUM(c.tests)                                          AS tests_in_orders,
+                  MAX(o.ordered_at)                                     AS last_order_at
+           FROM lab.lab_order o
+           LEFT JOIN (SELECT order_id, COUNT(*) AS tests
+                      FROM lab.contains GROUP BY order_id) c ON c.order_id = o.order_id
+           GROUP BY o.technician_id) w ON w.technician_id = l.technician_id;
+```
+
+`SELECT * FROM v_hr_lab_staff ORDER BY employee_id LIMIT 10;`
+
+![View 1](DBProject_345470181_329240709_328300504/step%203/images/05_View1_SelectAll.png)
+
+#### V1-Q1 – Lab staffing per position
+**תיאור:** לכל תפקיד במעבדה: כמה עובדים יש בו, ממוצע ההזמנות לעובד, וכמה הזמנות עדיין פתוחות (סך הכול, ממוצע לעובד, והמקסימום אצל עובד אחד). HR רואה איזו התמחות הכי עמוסה ובה כדאי לגייס קודם.
+
+```sql
+SELECT position,
+       COUNT(*)                    AS employees,
+       ROUND(AVG(total_orders), 1) AS avg_orders_per_employee,
+       SUM(open_orders)            AS open_orders,
+       ROUND(AVG(open_orders), 1)  AS avg_open_per_employee,
+       MAX(open_orders)            AS max_open_of_one_employee
+FROM v_hr_lab_staff
+GROUP BY position
+ORDER BY avg_open_per_employee DESC;
+```
+
+![V1-Q1](DBProject_345470181_329240709_328300504/step%203/images/07_V1_Q1.png)
+
+**תוצאה:** העומס מתחלק כמעט שווה בין ההתמחויות (26.5–26.8 הזמנות פתוחות לעובד). ב-Clinical Chemistry יש הכי הרבה עובדים (110) והכי הרבה הזמנות פתוחות (2,937). Microbiology הכי עמוסה לעובד (26.8).
+
+#### V1-Q2 – The most loaded technicians of every position
+**תיאור:** בכל תפקיד – העובדים עם הכי הרבה הזמנות פתוחות (שני המקומות הראשונים, כולל שוויון), לצד הממוצע של התפקיד שלהם. אלה המועמדים הראשונים לעזרה או לאישור שעות נוספות. האימייל ותאריך הקליטה מגיעים מ-HR, כך שהמנהל יכול לפנות אליהם ישירות. השאילתא משתמשת ב-`RANK()` וב-`AVG()` כפונקציות חלון (window functions).
+
+```sql
+SELECT position, employee_id, full_name, email, hire_date,
+       open_orders, position_avg_open
+FROM (SELECT s.*,
+             ROUND(AVG(s.open_orders) OVER (PARTITION BY s.position), 1) AS position_avg_open,
+             RANK() OVER (PARTITION BY s.position ORDER BY s.open_orders DESC) AS load_rank
+      FROM v_hr_lab_staff s) ranked
+WHERE load_rank <= 2
+ORDER BY position, open_orders DESC, full_name;
+```
+
+![V1-Q2](DBProject_345470181_329240709_328300504/step%203/images/08_V1_Q2.png)
+
+**תוצאה:** 24 עובדים. הכי עמוסים הם Sample Technician E (Clinical Chemistry) ו-Lior Cohen (Microbiology), עם 31 הזמנות פתוחות כל אחד, לעומת ממוצע של 26.7–26.8. ב-Immunology וב-Microbiology יש הרבה עובדים במקום השני (29 הזמנות), ולכן מופיעות שם יותר שורות.
+
+### View 2 – `v_lab_order_overview` (the Lab point of view)
+
+**תיאור:** שורה לכל הזמנת מעבדה: מה שהמעבדה יודעת (מטופל, עדיפות, סטטוס, מספר הבדיקות ומחירן), ביחד עם מה שרק HR יודע – המחלקה המזמינה כמחלקת HR (מספר וסוג), והטכנאי האחראי כעובד HR (מספר עובד, תפקיד, אימייל). המעבדה משתמשת בו כדי לחייב מחלקות וכדי ליצור קשר עם הצוות. החיבור: `lab.lab_order` ⨝ `lab.patient` ⨝ `lab.lab_technician`, ועוד סיכום של `lab.contains` ⨝ `lab.lab_test`, ⟕ `employee_lab_technician` ⨝ `employee` ⨝ `position`, ⟕ `lab_department_map` ⨝ `department`.
+
+```sql
+CREATE OR REPLACE VIEW v_lab_order_overview AS
+SELECT o.order_id, o.ordered_at, o.priority, o.order_status,
+       pt.full_name           AS patient_name,
+       o.requested_department,
+       d.department_id        AS hr_department_id,
+       d.department_type      AS hr_department_type,
+       o.technician_id,
+       t.full_name            AS technician_name,
+       e.employee_id          AS technician_employee_id,
+       pos.title              AS technician_position,
+       e.email                AS technician_email,
+       COALESCE(c.tests, 0)       AS tests,
+       COALESCE(c.total_price, 0) AS total_price
+FROM lab.lab_order o
+JOIN lab.patient pt         ON pt.patient_id   = o.patient_id
+JOIN lab.lab_technician t   ON t.technician_id = o.technician_id
+LEFT JOIN (SELECT ct.order_id, COUNT(*) AS tests, SUM(lt.standard_price) AS total_price
+           FROM lab.contains ct
+           JOIN lab.lab_test lt ON lt.test_id = ct.test_id
+           GROUP BY ct.order_id) c  ON c.order_id = o.order_id
+LEFT JOIN employee_lab_technician l ON l.technician_id = o.technician_id
+LEFT JOIN employee e                ON e.employee_id   = l.employee_id
+LEFT JOIN position pos              ON pos.position_id = e.position_id
+LEFT JOIN lab_department_map m      ON m.lab_department_name = o.requested_department
+LEFT JOIN department d              ON d.department_id = m.department_id;
+```
+
+`LEFT JOIN` לצד ה-HR: הזמנה בלי מחלקה, או טכנאי שעדיין לא קושר, לא נעלמים מהמבט.
+
+`SELECT * FROM v_lab_order_overview ORDER BY order_id LIMIT 10;`
+
+![View 2](DBProject_345470181_329240709_328300504/step%203/images/06_View2_SelectAll.png)
+
+#### V2-Q1 – Charging the departments
+**תיאור:** לכל מחלקה מזמינה (כמחלקת HR): מספר ההזמנות, כמה הושלמו, אחוז ההזמנות הדחופות, והמחיר הכולל של הבדיקות – לחיוב פנימי של המחלקות. הזמנות בלי מחלקה מוצגות בנפרד, כי אי אפשר לחייב עליהן אף מחלקה.
+
+```sql
+SELECT COALESCE(requested_department, '(no department)') AS department,
+       hr_department_id, hr_department_type,
+       COUNT(*)                                           AS orders,
+       COUNT(*) FILTER (WHERE order_status = 'completed') AS completed,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE priority = 1) / COUNT(*), 1) AS urgent_pct,
+       SUM(total_price)                                   AS total_price
+FROM v_lab_order_overview
+GROUP BY requested_department, hr_department_id, hr_department_type
+ORDER BY total_price DESC;
+```
+
+![V2-Q1](DBProject_345470181_329240709_328300504/step%203/images/09_V2_Q1.png)
+
+**תוצאה:** ארבע מחלקות גדולות (Surgery, Pediatrics, Internal Medicine, Emergency) עם כ-4,470 הזמנות ומחיר בדיקות כולל של כ-881,000 כל אחת. ל-1,787 הזמנות (מחיר כולל 351,439) אין מחלקה, ולכן אי אפשר לחייב עליהן – ממצא שכדאי להעביר למעבדה.
+
+#### V2-Q2 – Follow-up list of old open orders
+**תיאור:** הזמנות שעדיין לא הושלמו יותר מ-90 יום אחרי שהוזמנו, מקובצות לפי הטכנאי האחראי, עם התפקיד והאימייל שלו ב-HR, כדי שמנהל המעבדה יוכל לפנות אליו. 10 הטכנאים עם הכי הרבה הזמנות כאלה.
+
+```sql
+SELECT technician_employee_id, technician_name, technician_position, technician_email,
+       COUNT(*)              AS old_open_orders,
+       MIN(ordered_at)::date AS oldest_open_order,
+       SUM(total_price)      AS open_value
+FROM v_lab_order_overview
+WHERE order_status <> 'completed'
+  AND ordered_at < CURRENT_DATE - 90
+GROUP BY technician_employee_id, technician_name, technician_position, technician_email
+ORDER BY old_open_orders DESC, open_value DESC
+LIMIT 10;
+```
+
+![V2-Q2](DBProject_345470181_329240709_328300504/step%203/images/10_V2_Q2.png)
+
+**תוצאה:** לכל אחד מ-10 הטכנאים יש 29–31 הזמנות פתוחות ישנות, חלקן מינואר 2025. הערך הפתוח הגבוה ביותר הוא אצל Uri Cohen (9,540) ו-Sample Technician H (9,133).
+
+## C11. Backup 3
+
+`step 3/backup3.sql` – גיבוי `pg_dump` (SQL) של מסד ה-HR אחרי האינטגרציה והמבטים. הגיבוי כולל את כל טבלאות ה-HR, את שתי הטבלאות המקשרות, את הטריגר, את שני המבטים ואת **הגדרות** ה-Foreign Tables (בלי השורות של המעבדה – הן נשארות במסד שלהם, וזו שיטה ב׳).
+
+- לפני הגיבוי הוחלפה סיסמת `lab_reader` ב-`USER MAPPING` בטקסט `REPLACE_WITH_LAB_READER_PASSWORD`, ומיד אחריו הוחזרה. כך הסיסמה האמיתית לא נכנסת ל-Git.
+- `CREATE USER MAPPING FOR CURRENT_USER` – אפשר לשחזר עם כל משתמש PostgreSQL.
+- **נבדק:** הגיבוי שוחזר למסד ריק בלי שגיאות. אחרי עדכון הסיסמה: 1,500 עובדים, 500 קישורים, 500 שורות ב-View 1 ו-20,000 שורות ב-View 2.
+- כדי לשחזר את כל המערכת המשולבת צריך גם את מסד המעבדה: `step 3/lab_source/backup2.dump` (הגיבוי שקיבלנו, ללא שינוי – HR לא כותב למסד המעבדה).
+
+## C12. Running Stage C
+
+כל הפקודות רצות מתוך התיקייה `step 3` (PowerShell או Bash). שני שרתי PostgreSQL נפרדים על אותה רשת Docker:
+
+```bash
+docker compose -f docker-compose.stage3.yml up -d
+```
+
+הסיסמאות נלקחות ממשתני הסביבה `HR_DB_PASSWORD` ו-`LAB_DB_PASSWORD` (או מקובץ `.env` מקומי שלא נכנס ל-Git). השרתים: `stage3_hr_db` (פורט 5432, מסד `hospital_hr`) ו-`stage3_lab_db` (פורט 5433, מסד `hospital`). אם הפורט 5432 כבר תפוס (למשל ע"י השרת של שלב א׳–ב׳), מגדירים `HR_DB_PORT` לפורט אחר.
+
+**1. שחזור מסד המעבדה שקיבלנו:**
+
+```bash
+docker cp lab_source/backup2.dump stage3_lab_db:/tmp/backup2.dump
+docker exec stage3_lab_db pg_restore --no-owner --no-privileges -U lab_admin -d hospital /tmp/backup2.dump
+```
+
+**2. משתמש קריאה בלבד במעבדה:** מעתיקים את `LabReadOnlyUser.sql` לקובץ `LabReadOnlyUser.local.sql`, מחליפים בו את `REPLACE_WITH_LAB_READER_PASSWORD` בסיסמה חדשה, ומריצים:
+
+```bash
+docker cp LabReadOnlyUser.local.sql stage3_lab_db:/tmp/
+docker exec stage3_lab_db psql -U lab_admin -d hospital -f /tmp/LabReadOnlyUser.local.sql
+```
+
+**3א. מסד HR – מאפס (כמו שעשינו):** משחזרים את גיבוי שלב ב׳ ומריצים את האינטגרציה. ב-`Integrate.local.sql` שמים את אותה סיסמה:
+
+```bash
+docker cp "../step 2/backup/backup2_2026-11-23.sql" stage3_hr_db:/tmp/backup2.sql
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/backup2.sql
+docker cp Integrate.local.sql stage3_hr_db:/tmp/
+docker exec stage3_hr_db psql -v ON_ERROR_STOP=1 -U hr_admin -d hospital_hr -f /tmp/Integrate.local.sql
+```
+
+**3ב. או – מסד HR מ-`backup3.sql`:**
+
+```bash
+docker cp backup3.sql stage3_hr_db:/tmp/
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/backup3.sql
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -c "ALTER USER MAPPING FOR CURRENT_USER SERVER lab_server OPTIONS (SET password 'YOUR_LAB_READER_PASSWORD')"
+```
+
+**4. בדיקות ומבטים:**
+
+```bash
+docker cp Verify.sql stage3_hr_db:/tmp/
+docker cp Views.sql stage3_hr_db:/tmp/
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/Verify.sql
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/Views.sql
+```
+
+ב-pgAdmin: מתחברים ל-`localhost:5432`, מסד `hospital_hr`, ופותחים את הקבצים ב-Query Tool. השם `lab_db` בפקודה `CREATE SERVER` הוא שם השרת **בתוך** רשת Docker; אם מסד המעבדה רץ במקום אחר, משנים את `host`/`port` בקובץ.
+
+## C13. Files and known limitations
+
+| File | Purpose |
+|-|-|
+| `Integrate.sql` | FDW, Foreign Tables, `ALTER TABLE`, הטבלאות המקשרות, הטריגר והנתונים |
+| `Views.sql` | שני המבטים, `SELECT *` של 10 שורות מכל מבט, ושתי שאילתות על כל מבט |
+| `LabReadOnlyUser.sql` | המשתמש `lab_reader` (קריאה בלבד) – רץ על מסד המעבדה |
+| `Verify.sql` | ספירת שורות, בדיקת קישורים שבורים, בדיקת הטריגר וההגנה על קריאה בלבד |
+| `backup3.sql` | גיבוי מעודכן של מסד ה-HR (בלי סיסמה) |
+| `docker-compose.stage3.yml` | שני שרתי PostgreSQL נפרדים ברשת אחת |
+| `diagrams/` | `Lab_DSD`, `Lab_ERD`, `Integrated_ERD`, `Integrated_DSD` – קובצי `.erdplus` ותמונות PNG |
+| `images/` | צילומי הפלטים שמופיעים בדוח |
+| `outputs/` | הפלט המלא (טקסט) של כל הרצה |
+| `lab_source/backup2.dump` | הגיבוי של המעבדה שקיבלנו |
+
+**מגבלות ידועות:**
+- Foreign Table היא גשר לשאילתות ולא העתק. המבטים ושאילתות האינטגרציה עובדים רק כשמסד המעבדה זמין.
+- אין `FOREIGN KEY` אמיתי בין שני המסדים. הטריגר בודק כל קישור חדש, אבל אם המעבדה תמחק טכנאי בעתיד, הקישור אצלנו יישאר. לכן `Verify.sql` בודק קישורים שבורים, וצריך להריץ אותו מדי פעם.
+- לטכנאים שנקלטו אין עדיין סוג משרה (מלאה/חלקית) ואין חוזה. `budget` של המחלקות החדשות הוא 0. אלה נתונים ש-HR צריך להשלים – המעבדה לא יודעת אותם, ולא המצאנו אותם.
+- הנתונים של המעבדה כמעט כולם משנת 2025 (19,990 מתוך 20,000 הזמנות), ולכן השאילתות על המבטים מסכמות את כל התקופה ולא שנה מסוימת.
+- תמונות ה-ERD וה-DSD נוצרו מקובצי ה-`.erdplus` שבתיקייה, ואפשר לפתוח את הקבצים ב-ERDPlus (Import) ולערוך אותם.

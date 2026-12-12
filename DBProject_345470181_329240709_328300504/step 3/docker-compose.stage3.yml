@@ -1,0 +1,43 @@
+# Stage C (integration, method B - foreign tables).
+# Two SEPARATE PostgreSQL servers on one Docker network:
+#   hr_db  - our Hospital HR database (local side, holds the link tables and views)
+#   lab_db - the Hospital Lab database we received (remote side, read through postgres_fdw)
+# Passwords come from environment variables (or a local .env file that is NOT committed).
+#
+#   docker compose -f docker-compose.stage3.yml up -d
+
+services:
+  hr_db:
+    image: postgres:18
+    container_name: stage3_hr_db
+    environment:
+      POSTGRES_USER: hr_admin
+      POSTGRES_PASSWORD: ${HR_DB_PASSWORD:?set HR_DB_PASSWORD}
+      POSTGRES_DB: hospital_hr
+    ports:
+      - "${HR_DB_PORT:-5432}:5432"
+    volumes:
+      - hr_data:/var/lib/postgresql
+    networks:
+      - hospital_net
+
+  lab_db:
+    image: postgres:18
+    container_name: stage3_lab_db
+    environment:
+      POSTGRES_USER: lab_admin
+      POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:?set LAB_DB_PASSWORD}
+      POSTGRES_DB: hospital
+    ports:
+      - "${LAB_DB_PORT:-5433}:5432"
+    volumes:
+      - lab_data:/var/lib/postgresql
+    networks:
+      - hospital_net
+
+volumes:
+  hr_data:
+  lab_data:
+
+networks:
+  hospital_net:

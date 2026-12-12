@@ -885,5 +885,13 @@
       "zoom": 0.5
     }
   },
-  "name": "Hospital Lab - ERD (reverse engineered)"
+  "name": "Hospital Lab - ERD (reverse engineered)",
+  "folder": {
+    "name": "Diagrams",
+    "folderType": 1,
+    "depth": 0,
+    "id": 464329
+  },
+  "id": 988001,
+  "updatedAtTimestamp": 1797109477
 }

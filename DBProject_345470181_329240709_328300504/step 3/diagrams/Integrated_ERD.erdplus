@@ -2437,5 +2437,13 @@
       "zoom": 0.5
     }
   },
-  "name": "Hospital HR + Lab - Integrated ERD"
+  "name": "Hospital HR + Lab - Integrated ERD",
+  "folder": {
+    "name": "Diagrams",
+    "folderType": 1,
+    "depth": 0,
+    "id": 464329
+  },
+  "id": 827810,
+  "updatedAtTimestamp": 1797109477
 }

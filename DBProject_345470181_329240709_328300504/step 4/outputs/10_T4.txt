@@ -1,0 +1,42 @@
+-- @@ T4 Trigger 2 - valid shifts and rejected shifts
+BEGIN;
+BEGIN
+-- valid: lab technician 5002 (full-time, contract from 2025)
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-15', 21, 5002);
+INSERT 0 1
+SELECT es.work_date, es.employee_id, s.shift_name, s.start_time, s.end_time
+FROM employee_shift es JOIN shift s ON s.shift_id = es.shift_id
+WHERE es.employee_id = 5002;
+ work_date  | employee_id |    shift_name    | start_time | end_time 
+------------+-------------+------------------+------------+----------
+ 2026-12-15 |        5002 | Morning Shift 21 | 06:00      | 14:00
+(1 row)
+
+SAVEPOINT s;
+SAVEPOINT
+-- overlaps the 06:00-14:00 shift of the same day
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-15', 125, 5002);
+ERROR:  Shift "Office Shift 25" (09:00-17:00) overlaps shift "Morning Shift 21" (06:00-14:00) of employee 5002 on 2026-12-15
+CONTEXT:  PL/pgSQL function trg_fn_employee_shift_check() line 69 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- before the hire date (employee 33 was hired on 2025-10-16)
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2025-01-01', 21, 33);
+ERROR:  Employee 33 (Kary Flaws) was hired on 2025-10-16 - cannot work on 2025-01-01
+CONTEXT:  PL/pgSQL function trg_fn_employee_shift_check() line 29 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- no active contract (employee 2 has no open contract)
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-15', 21, 2);
+ERROR:  Employee 2 (Darby Camocke) has no active contract on 2026-12-15
+CONTEXT:  PL/pgSQL function trg_fn_employee_shift_check() line 39 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- the same rules also on UPDATE: move the valid shift to before the hire date
+UPDATE employee_shift SET work_date = '2024-01-01' WHERE employee_id = 5002 AND work_date = '2026-12-15';
+ERROR:  Employee 5002 (Sample Technician B) was hired on 2025-01-03 - cannot work on 2024-01-01
+CONTEXT:  PL/pgSQL function trg_fn_employee_shift_check() line 29 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+ROLLBACK;
+ROLLBACK

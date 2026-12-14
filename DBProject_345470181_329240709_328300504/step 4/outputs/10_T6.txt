@@ -1,0 +1,27 @@
+-- @@ T6 Function errors
+BEGIN;
+BEGIN
+SAVEPOINT s;
+SAVEPOINT
+SELECT fn_calc_raise_pct(999999);
+ERROR:  Employee 999999 does not exist
+CONTEXT:  PL/pgSQL function fn_calc_raise_pct(integer,date) line 29 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+SELECT fn_calc_raise_pct(2);
+ERROR:  Employee 2 (Darby Camocke) has no open contract
+CONTEXT:  PL/pgSQL function fn_calc_raise_pct(integer,date) line 42 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+SELECT fn_lab_staffing_report(NULL, 'age');
+ERROR:  Unknown sort option "age": use workload, salary or name
+CONTEXT:  PL/pgSQL function fn_lab_staffing_report(character varying,character varying,refcursor) line 15 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+SELECT fn_lab_staffing_report('Astrology');
+ERROR:  Specialty "Astrology" does not exist in the lab system
+CONTEXT:  PL/pgSQL function fn_lab_staffing_report(character varying,character varying,refcursor) line 23 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+ROLLBACK;
+ROLLBACK

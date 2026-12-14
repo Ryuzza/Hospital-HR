@@ -1,0 +1,26 @@
+CREATE SEQUENCE
+ setval 
+--------
+  20000
+(1 row)
+
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+CREATE TABLE
+       table_name        |  column_name  |          data_type          |            column_default            
+-------------------------+---------------+-----------------------------+--------------------------------------
+ contract                | contract_id   | integer                     | nextval('contract_id_seq'::regclass)
+ contract                | last_raise_on | date                        | 
+ employee_lab_technician | onboarded_on  | date                        | 
+ salary_audit            | audit_id      | integer                     | 
+ salary_audit            | contract_id   | integer                     | 
+ salary_audit            | employee_id   | integer                     | 
+ salary_audit            | old_salary    | numeric                     | 
+ salary_audit            | new_salary    | numeric                     | 
+ salary_audit            | change_pct    | numeric                     | 
+ salary_audit            | changed_at    | timestamp without time zone | now()
+ salary_audit            | changed_by    | character varying           | CURRENT_USER
+(11 rows)
+

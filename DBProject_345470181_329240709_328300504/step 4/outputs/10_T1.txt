@@ -1,0 +1,27 @@
+-- @@ T1 Trigger 1 - a valid raise (5%) is saved and audited
+BEGIN;
+BEGIN
+SELECT contract_id, salary, last_raise_on FROM contract WHERE contract_id = 50;
+ contract_id |  salary  | last_raise_on 
+-------------+----------+---------------
+          50 | 21147.62 | 2026-12-14
+(1 row)
+
+UPDATE contract SET salary = ROUND(salary * 1.05, 2) WHERE contract_id = 50;
+UPDATE 1
+SELECT contract_id, salary, last_raise_on FROM contract WHERE contract_id = 50;
+ contract_id |  salary  | last_raise_on 
+-------------+----------+---------------
+          50 | 22205.00 | 2026-12-14
+(1 row)
+
+SELECT audit_id, contract_id, employee_id, old_salary, new_salary, change_pct
+FROM salary_audit WHERE contract_id = 50 ORDER BY audit_id;
+ audit_id | contract_id | employee_id | old_salary | new_salary | change_pct 
+----------+-------------+-------------+------------+------------+------------
+       38 |          50 |           4 |   20121.43 |   21147.62 |       5.10
+     1016 |          50 |           4 |   21147.62 |   22205.00 |       5.00
+(2 rows)
+
+ROLLBACK;
+ROLLBACK

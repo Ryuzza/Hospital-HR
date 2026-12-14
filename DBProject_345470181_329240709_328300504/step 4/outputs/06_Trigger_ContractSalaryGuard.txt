@@ -1,0 +1,4 @@
+CREATE FUNCTION
+DROP TRIGGER
+NOTICE:  trigger "trg_contract_salary_guard" for relation "contract" does not exist, skipping
+CREATE TRIGGER

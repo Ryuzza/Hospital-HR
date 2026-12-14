@@ -1,0 +1,32 @@
+-- @@ T9 Procedure 1 - errors and branches
+BEGIN;
+BEGIN
+-- run again: nothing to do
+CALL pr_onboard_lab_technicians();
+NOTICE:  All lab technicians are already onboarded - nothing to do
+ p_fulltime | p_parttime | p_skipped | p_failed 
+------------+------------+-----------+----------
+          0 |          0 |         0 |        0
+(1 row)
+
+-- employee 5001 is marked as "not onboarded", but already has a part-time row:
+-- the unique_violation is caught, only this technician is undone and reported
+UPDATE employee_lab_technician SET onboarded_on = NULL WHERE employee_id = 5001;
+UPDATE 1
+CALL pr_onboard_lab_technicians();
+NOTICE:  Employee 5001 (Sample Technician A) already has an employment type or contract - not changed
+NOTICE:  Onboarded: 0 full-time, 0 part-time; skipped 0, failed 1
+NOTICE:  Laboratory budget raised by 0.00 (1 department row updated)
+ p_fulltime | p_parttime | p_skipped | p_failed 
+------------+------------+-----------+----------
+          0 |          0 |         0 |        1
+(1 row)
+
+SELECT employee_id, onboarded_on FROM employee_lab_technician WHERE employee_id = 5001;
+ employee_id | onboarded_on 
+-------------+--------------
+        5001 | 
+(1 row)
+
+ROLLBACK;
+ROLLBACK

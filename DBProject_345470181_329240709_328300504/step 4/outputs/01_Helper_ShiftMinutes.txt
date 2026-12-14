@@ -1,0 +1,6 @@
+CREATE FUNCTION
+ day_shift | night_shift 
+-----------+-------------
+       480 |         480
+(1 row)
+

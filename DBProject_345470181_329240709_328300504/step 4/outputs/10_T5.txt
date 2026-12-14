@@ -1,0 +1,39 @@
+-- @@ T5 Trigger 2 - the weekly limit of a part-time employee
+BEGIN;
+BEGIN
+SELECT employee_id, hourly_rate, max_weekly_hours FROM parttime_employee WHERE employee_id = 5001;
+ employee_id | hourly_rate | max_weekly_hours 
+-------------+-------------+------------------
+        5001 |       77.62 |               32
+(1 row)
+
+-- four 8-hour shifts in the week of Monday 2026-12-21 = 32 hours: allowed
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-21', 21, 5001);
+INSERT 0 1
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-22', 21, 5001);
+INSERT 0 1
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-23', 21, 5001);
+INSERT 0 1
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-24', 21, 5001);
+INSERT 0 1
+SAVEPOINT s;
+SAVEPOINT
+-- a fifth shift in the same week = 40 hours: rejected
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-25', 21, 5001);
+ERROR:  Part-time employee 5001 (Sample Technician A) would work 40.0 hours in the week of 2026-12-21 - the limit is 32 hours
+CONTEXT:  PL/pgSQL function trg_fn_employee_shift_check() line 80 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- the next week is a new week: allowed
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-28', 21, 5001);
+INSERT 0 1
+SELECT date_trunc('week', work_date)::DATE AS week, COUNT(*) AS shifts
+FROM employee_shift WHERE employee_id = 5001 GROUP BY 1 ORDER BY 1;
+    week    | shifts 
+------------+--------
+ 2026-12-21 |      4
+ 2026-12-28 |      1
+(2 rows)
+
+ROLLBACK;
+ROLLBACK

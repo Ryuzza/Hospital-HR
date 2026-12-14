@@ -1,0 +1,55 @@
+ audit_rows | raised_contracts | monthly_payroll | total_budget  
+------------+------------------+-----------------+---------------
+          0 |                0 |     14094543.13 | 1350766231.41
+(1 row)
+
+ employee_id |      full_name      | contract_id |  salary  | last_raise_on 
+-------------+---------------------+-------------+----------+---------------
+           1 | Reinhold Jayne      |          11 | 16582.02 | 
+           4 | Shara Shobrook      |          50 | 20121.43 | 
+          14 | Cookie Baus         |         199 | 22348.96 | 
+          33 | Kary Flaws          |         576 |  8244.15 | 
+        5001 | Sample Technician A |       20001 | 10755.03 | 
+        5002 | Sample Technician B |       20002 | 14383.64 | 
+(6 rows)
+
+NOTICE:  === Step 1: preview with fn_calc_raise_pct ===
+NOTICE:  Employee 1: raise 4.04%
+NOTICE:  Employee 4: raise 5.10%
+NOTICE:  Employee 14: raise 5.25%
+NOTICE:  Employee 33: raise 2.85%
+NOTICE:  Employee 5001: raise 2.20%
+NOTICE:  Employee 5002: raise 2.50%
+NOTICE:  Employee 2: no raise - Employee 2 (Darby Camocke) has no open contract
+NOTICE:  Employee 999999: no raise - Employee 999999 does not exist
+NOTICE:  === Step 2: CALL pr_apply_annual_raises (whole hospital) ===
+NOTICE:  Annual raises for the whole hospital, as of 2026-12-14
+NOTICE:  Raised: 1014, total yearly cost: 5354104.20
+NOTICE:  Skipped: 0 (no raise due: 0, not enough budget: 0, errors: 0)
+NOTICE:  Done: 1014 employees raised, 0 skipped, yearly cost 5354104.20, average 5280.18 per employee
+DO
+ audit_rows | raised_contracts | monthly_payroll | total_budget  
+------------+------------------+-----------------+---------------
+       1014 |             1014 |     14540718.48 | 1345412127.21
+(1 row)
+
+ employee_id |      full_name      | contract_id |  salary  | last_raise_on 
+-------------+---------------------+-------------+----------+---------------
+           1 | Reinhold Jayne      |          11 | 17251.93 | 2026-12-14
+           4 | Shara Shobrook      |          50 | 21147.62 | 2026-12-14
+          14 | Cookie Baus         |         199 | 23522.28 | 2026-12-14
+          33 | Kary Flaws          |         576 |  8479.11 | 2026-12-14
+        5001 | Sample Technician A |       20001 | 10991.64 | 2026-12-14
+        5002 | Sample Technician B |       20002 | 14743.23 | 2026-12-14
+(6 rows)
+
+ audit_id | contract_id | employee_id | old_salary | new_salary | change_pct |         changed_at         | changed_by 
+----------+-------------+-------------+------------+------------+------------+----------------------------+------------
+      364 |          11 |           1 |   16582.02 |   17251.93 |       4.04 | 2026-12-14 13:47:47.295104 | hr_admin
+       38 |          50 |           4 |   20121.43 |   21147.62 |       5.10 | 2026-12-14 13:47:47.295104 | hr_admin
+      486 |         199 |          14 |   22348.96 |   23522.28 |       5.25 | 2026-12-14 13:47:47.295104 | hr_admin
+      503 |         576 |          33 |    8244.15 |    8479.11 |       2.85 | 2026-12-14 13:47:47.295104 | hr_admin
+      515 |       20001 |        5001 |   10755.03 |   10991.64 |       2.20 | 2026-12-14 13:47:47.295104 | hr_admin
+      516 |       20002 |        5002 |   14383.64 |   14743.23 |       2.50 | 2026-12-14 13:47:47.295104 | hr_admin
+(6 rows)
+

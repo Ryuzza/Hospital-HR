@@ -12,6 +12,15 @@
 
 ## Table of contents
 
+**Stage reports:**
+
+* [Stage A – Design, build, data population and backup](#hospital-hr--database-project-stage-a) (sections 1–11 below)
+* [Stage B – Queries and constraints](#stage-b--queries-and-constraints)
+* [Stage C – Integration (method B: foreign tables) and views](#stage-c--integration-method-b-foreign-tables-and-views)
+* [Stage D – Programming (PL/pgSQL)](#stage-d--programming-plpgsql)
+
+**Stage A sections:**
+
 1. [Introduction](#1-introduction)
 2. [ERD and DSD](#2-erd-and-dsd)
 3. [Design decisions](#3-design-decisions)
@@ -1355,3 +1364,1450 @@ docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/Views.sql
 - לטכנאים שנקלטו אין עדיין סוג משרה (מלאה/חלקית) ואין חוזה. `budget` של המחלקות החדשות הוא 0. אלה נתונים ש-HR צריך להשלים – המעבדה לא יודעת אותם, ולא המצאנו אותם.
 - הנתונים של המעבדה כמעט כולם משנת 2025 (19,990 מתוך 20,000 הזמנות), ולכן השאילתות על המבטים מסכמות את כל התקופה ולא שנה מסוימת.
 - תמונות ה-ERD וה-DSD נוצרו מקובצי ה-`.erdplus` שבתיקייה, ואפשר לפתוח את הקבצים ב-ERDPlus (Import) ולערוך אותם.
+
+
+---
+
+# Stage D – Programming (PL/pgSQL)
+
+בשלב הזה כתבנו תוכניות PL/pgSQL שנשמרות בבסיס הנתונים ועובדות על **המסד המשולב משלב ג׳**: טבלאות ה-HR, הטבלאות המקשרות, וטבלאות המעבדה שנקראות דרך ה-Foreign Tables (`lab.*`).
+
+התוכניות פותרות שתי משימות של מחלקת כוח האדם:
+
+1. **קליטת טכנאי המעבדה** – בשלב ג׳ 500 הטכנאים נקלטו כעובדים, אבל בלי סוג משרה ובלי חוזה (מגבלה ידועה של שלב ג׳). בשלב ד׳ ה-HR משלים להם את הנתונים לפי העומס שלהם במערכת המעבדה.
+2. **העלאת שכר שנתית** – חישוב אחוז ההעלאה של כל עובד לפי נתונים משתי המערכות, ועדכון החוזים והתקציבים, כולל ביקורת (Audit) על כל שינוי שכר.
+
+## Table of contents (Stage D)
+1. [Changes to the database – AlterTable.sql](#d1-changes-to-the-database--altertablesql)
+2. [The programs and the programming elements](#d2-the-programs-and-the-programming-elements)
+3. [Function 1 – fn_calc_raise_pct](#d3-function-1--fn_calc_raise_pct)
+4. [Function 2 – fn_lab_staffing_report (REF CURSOR)](#d4-function-2--fn_lab_staffing_report-ref-cursor)
+5. [Procedure 1 – pr_onboard_lab_technicians](#d5-procedure-1--pr_onboard_lab_technicians)
+6. [Procedure 2 – pr_apply_annual_raises](#d6-procedure-2--pr_apply_annual_raises)
+7. [Trigger 1 – trg_contract_salary_guard (UPDATE)](#d7-trigger-1--trg_contract_salary_guard-update)
+8. [Trigger 2 – trg_employee_shift_check (INSERT / UPDATE)](#d8-trigger-2--trg_employee_shift_check-insert--update)
+9. [Helper function – fn_shift_minutes](#d9-helper-function--fn_shift_minutes)
+10. [Main program 1 – Main1_LabOnboarding.sql](#d10-main-program-1--main1_labonboardingsql)
+11. [Main program 2 – Main2_AnnualRaises.sql](#d11-main-program-2--main2_annualraisessql)
+12. [Backup 4](#d12-backup-4)
+13. [Running Stage D](#d13-running-stage-d)
+14. [Files and notes](#d14-files-and-notes)
+
+Files in the `step 4` folder: `AlterTable.sql`, `Function_CalcRaisePct.sql`, `Function_LabStaffingReport.sql`, `Procedure_OnboardLabTechnicians.sql`, `Procedure_ApplyAnnualRaises.sql`, `Trigger_ContractSalaryGuard.sql`, `Trigger_EmployeeShiftCheck.sql`, `Helper_ShiftMinutes.sql`, `Main1_LabOnboarding.sql`, `Main2_AnnualRaises.sql`, `Tests.sql`, `backup4.sql`, `images/` (צילומי ההרצות), `outputs/` (הפלט המלא של כל הרצה).
+
+> **הוכחת ההרצה:** כל הקבצים הורצו ב-`psql` על המסד המשולב (שני שרתי PostgreSQL 18 מ-`docker-compose.stage3.yml`). הפלט המלא נשמר ב-`step 4/outputs`, והצילומים ב-`step 4/images` מציגים את הפלט הזה. ב-`Tests.sql` כל בדיקה רצה בטרנזקציה נפרדת שמסתיימת ב-`ROLLBACK`, ולכן הבדיקות לא משנות את המסד. בצילומי הבדיקות מופיעה כל פקודה ומיד אחריה התוצאה שלה (פלט, הודעת `NOTICE` או `ERROR`).
+
+## D1. Changes to the database – AlterTable.sql
+
+כל השינויים של שלב ד׳ נמצאים בקובץ אחד, `AlterTable.sql`. אף טבלה קיימת לא נמחקה ולא נוצרה מחדש.
+
+| שינוי | פקודה | למה |
+|-|-|-|
+| מספור אוטומטי ל-`contract.contract_id` | `CREATE SEQUENCE contract_id_seq` + `ALTER TABLE contract ALTER COLUMN contract_id SET DEFAULT nextval(...)` | הפרוצדורות יוצרות חוזים חדשים. בלי Sequence כל תוכנית הייתה צריכה `MAX(contract_id) + 1`, וזה לא בטוח כששתי הפעלות רצות במקביל. |
+| עמודה `contract.last_raise_on` + אילוץ `chk_contract_last_raise` | `ALTER TABLE contract ADD COLUMN last_raise_on DATE` | תאריך ההעלאה האחרונה בחוזה. כך עובד מקבל לכל היותר העלאה שנתית אחת ב-12 חודשים. האילוץ מוודא שהתאריך לא לפני תחילת החוזה. |
+| עמודה `employee_lab_technician.onboarded_on` | `ALTER TABLE employee_lab_technician ADD COLUMN onboarded_on DATE` | התאריך שבו ה-HR השלים לטכנאי סוג משרה וחוזה. `NULL` = עדיין לא נקלט. כך הפרוצדורה יודעת את מי עוד צריך לקלוט. |
+| טבלה חדשה `salary_audit` | `CREATE TABLE salary_audit (...)` | יומן של כל שינוי שכר: חוזה, עובד, שכר ישן וחדש, אחוז השינוי, מתי ומי. הטריגר `trg_contract_salary_guard` כותב אליה. |
+
+**הקוד** (`step 4/AlterTable.sql`):
+
+```sql
+-- =====================================================================
+-- AlterTable.sql  -  Hospital HR, Stage D (programming)
+-- All the changes made to the database in Stage D, in one file.
+-- Run ONCE on the integrated HR database (after Stage C), before the
+-- programs. No existing table is dropped or re-created.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 1. CONTRACT.contract_id gets an automatic number (sequence).
+--    The procedures create new contracts; without a sequence every
+--    program would need MAX(contract_id) + 1, which is unsafe when two
+--    sessions insert at the same time.
+-- ---------------------------------------------------------------------
+CREATE SEQUENCE IF NOT EXISTS contract_id_seq OWNED BY contract.contract_id;
+
+SELECT setval('contract_id_seq', (SELECT MAX(contract_id) FROM contract));
+
+ALTER TABLE contract
+    ALTER COLUMN contract_id SET DEFAULT nextval('contract_id_seq');
+
+
+-- ---------------------------------------------------------------------
+-- 2. CONTRACT.last_raise_on - the date of the last salary raise on the
+--    contract. NULL = never raised. Used so an employee gets at most one
+--    annual raise in 12 months.
+-- ---------------------------------------------------------------------
+ALTER TABLE contract
+    ADD COLUMN last_raise_on DATE;
+
+ALTER TABLE contract
+    ADD CONSTRAINT chk_contract_last_raise
+    CHECK (last_raise_on IS NULL OR last_raise_on >= start_date);
+
+
+-- ---------------------------------------------------------------------
+-- 3. EMPLOYEE_LAB_TECHNICIAN.onboarded_on - the date on which HR
+--    completed the employment details of a lab technician (full-time /
+--    part-time and a first contract). NULL = not onboarded yet.
+--    In Stage C the 500 technicians were linked without these details.
+-- ---------------------------------------------------------------------
+ALTER TABLE employee_lab_technician
+    ADD COLUMN onboarded_on DATE;
+
+
+-- ---------------------------------------------------------------------
+-- 4. New table SALARY_AUDIT - every change of a contract salary.
+--    Filled only by the trigger trg_contract_salary_guard.
+-- ---------------------------------------------------------------------
+CREATE TABLE salary_audit
+(
+    audit_id     INT GENERATED ALWAYS AS IDENTITY,
+    contract_id  INT           NOT NULL,
+    employee_id  INT           NOT NULL,
+    old_salary   NUMERIC(10,2) NOT NULL,
+    new_salary   NUMERIC(10,2) NOT NULL,
+    change_pct   NUMERIC(6,2)  NOT NULL,
+    changed_at   TIMESTAMP     NOT NULL DEFAULT now(),
+    changed_by   VARCHAR(50)   NOT NULL DEFAULT current_user,
+    PRIMARY KEY (audit_id),
+    FOREIGN KEY (contract_id) REFERENCES contract(contract_id) ON DELETE CASCADE,
+    FOREIGN KEY (employee_id) REFERENCES employee(employee_id) ON DELETE CASCADE
+);
+
+
+-- ---------------------------------------------------------------------
+-- Check
+-- ---------------------------------------------------------------------
+SELECT table_name, column_name, data_type, column_default
+FROM information_schema.columns
+WHERE (table_name = 'contract' AND column_name IN ('contract_id', 'last_raise_on'))
+   OR (table_name = 'employee_lab_technician' AND column_name = 'onboarded_on')
+   OR  table_name = 'salary_audit'
+ORDER BY table_name, ordinal_position;
+```
+
+![AlterTable](DBProject_345470181_329240709_328300504/step%204/images/00_AlterTable.png)
+
+יצירת כל התוכניות (פונקציות, פרוצדורות וטריגרים) רצה בלי שגיאות:
+
+![Create programs](DBProject_345470181_329240709_328300504/step%204/images/01_CreatePrograms.png)
+
+## D2. The programs and the programming elements
+
+| תוכנית | סוג | קובץ | מה היא עושה |
+|-|-|-|-|
+| `fn_calc_raise_pct` | פונקציה | `Function_CalcRaisePct.sql` | מחשבת את אחוז ההעלאה של עובד |
+| `fn_lab_staffing_report` | פונקציה (מחזירה `REFCURSOR`) | `Function_LabStaffingReport.sql` | דוח איוש המעבדה |
+| `pr_onboard_lab_technicians` | פרוצדורה | `Procedure_OnboardLabTechnicians.sql` | קליטת טכנאי המעבדה: סוג משרה וחוזה |
+| `pr_apply_annual_raises` | פרוצדורה | `Procedure_ApplyAnnualRaises.sql` | ביצוע ההעלאות השנתיות |
+| `trg_contract_salary_guard` | טריגר `BEFORE UPDATE` | `Trigger_ContractSalaryGuard.sql` | בודק שינויי שכר ותאריך סיום של חוזה, וכותב Audit |
+| `trg_employee_shift_check` | טריגר `BEFORE INSERT OR UPDATE` | `Trigger_EmployeeShiftCheck.sql` | בודק שיבוץ למשמרת |
+| `fn_shift_minutes` | פונקציית עזר | `Helper_ShiftMinutes.sql` | אורך משמרת בדקות |
+| תוכנית ראשית 1 | בלוק `DO` | `Main1_LabOnboarding.sql` | `pr_onboard_lab_technicians` + `fn_lab_staffing_report` |
+| תוכנית ראשית 2 | בלוק `DO` | `Main2_AnnualRaises.sql` | `fn_calc_raise_pct` + `pr_apply_annual_raises` |
+
+**אלמנטים של תכנות בכל תוכנית:**
+
+| אלמנט | fn_calc_raise_pct | fn_lab_staffing_report | pr_onboard | pr_apply_raises | trg_salary_guard | trg_shift_check | Main 1 | Main 2 |
+|-|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Cursor מפורש (`OPEN`/`FETCH`/`CLOSE`) | ✔ (עם פרמטר) | | ✔ | ✔ (עם פרמטר) | | | ✔ (על ה-Ref Cursor) | |
+| Cursor מרומז (`SELECT INTO`, `FOR ... IN query`, `FOUND`, `GET DIAGNOSTICS`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| החזרת `REFCURSOR` | | ✔ | | | | | ✔ (קורא אותו) | |
+| DML (`INSERT` / `UPDATE`) | | | ✔ (3 INSERT, 2 UPDATE) | ✔ (2 UPDATE) | ✔ (INSERT ל-Audit) | | | |
+| הסתעפויות (`IF`/`ELSIF`/`CASE`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| לולאות (`LOOP`, `FOR`, `FOREACH`, `CONTINUE`) | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ | ✔ |
+| Exceptions (`RAISE`, `EXCEPTION WHEN`, `SQLERRM`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| רשומות (`RECORD`, `%ROWTYPE`, `%TYPE`) | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ | |
+| קריאה ל-Foreign Tables של המעבדה | ✔ | ✔ | ✔ | (דרך הפונקציה) | | | | |
+
+**הקשר בין התוכניות:** תוכנית ראשית 1 קולטת את הטכנאים (יוצרת להם חוזים). תוכנית ראשית 2 נותנת העלאות לכל בית החולים, כולל הטכנאים. כל `UPDATE` של שכר בפרוצדורה עובר דרך הטריגר `trg_contract_salary_guard`, שבודק את השינוי ורושם אותו ב-`salary_audit`. אחרי הקליטה לטכנאים יש חוזה פעיל, ולכן הטריגר `trg_employee_shift_check` מאפשר לשבץ אותם למשמרות.
+
+## D3. Function 1 – fn_calc_raise_pct
+
+**תיאור:** הפונקציה מקבלת מספר עובד ותאריך, ומחזירה את אחוז ההעלאה השנתית שמגיע לעובד. החישוב משלב נתונים משתי המערכות:
+
+- **ותק** (מתאריך הגיוס): פחות משנתיים 1.5%, פחות מ-5 שנים 2.5%, פחות מ-10 שנים 3.5%, ומעל 4.5%.
+- **הסמכות** (Cursor מפורש עם פרמטר): הסמכה שלא פגה לעולם +0.75%, הסמכה בתוקף +0.5%, הסמכה שפגה −0.25% (צריך לחדש אותה).
+- **משמרות לילה** בשנה האחרונה (לולאת `FOR` על שאילתא): +0.1% לכל משמרת, עד +1%.
+- **משרה חלקית:** התוצאה כפול 0.8.
+- **טכנאי מעבדה:** +1% אם הטכנאי טיפל לפחות בממוצע הבדיקות של כל הטכנאים. הנתון נקרא ישירות ממסד המעבדה דרך ה-Foreign Tables (`lab.lab_order`, `lab.contains`).
+- **0%** אם החוזה כבר קיבל העלאה ב-12 החודשים האחרונים. התוצאה מוגבלת לטווח 0%–8%.
+
+**חריגות:** עובד שלא קיים, או עובד בלי חוזה פתוח, זורקים שגיאה עם `SQLSTATE P0002` (`no_data_found`). הפרוצדורה ותוכנית ראשית 2 תופסות אותה.
+
+**הקוד** (`step 4/Function_CalcRaisePct.sql`):
+
+```sql
+-- =====================================================================
+-- Function_CalcRaisePct.sql  -  Hospital HR, Stage D
+-- FUNCTION 1: fn_calc_raise_pct(employee_id, as_of_date)
+--
+-- Calculates the annual raise (in percent) an employee deserves, based on
+-- data from BOTH systems of the integrated database:
+--   * HR:  seniority (hire date), certifications, night shifts in the
+--          last year, full-time / part-time, the current contract.
+--   * Lab: for lab technicians - the number of tests they handled,
+--          compared with the average of all lab technicians (read live
+--          from the lab database through the foreign tables).
+--
+-- Rules:
+--   base by seniority:  < 2 years 1.5% | < 5 years 2.5% | < 10 years 3.5% | else 4.5%
+--   certifications:     never expires +0.75% | still valid +0.5% | expired -0.25%
+--   night shifts:       +0.1% for every night shift in the last year (max +1%)
+--   part-time:          the result * 0.8
+--   lab technician:     +1% if the technician handled at least the average number of tests
+--   no raise (0) if the contract was already raised in the last 12 months
+--   the result is limited to the range 0% .. 8%
+--
+-- Errors (raised to the caller):
+--   employee does not exist            -> SQLSTATE P0002 (no_data_found)
+--   employee has no open contract      -> SQLSTATE P0002 (no_data_found)
+--
+-- Programming elements: implicit cursor (SELECT INTO STRICT, FOUND),
+-- explicit cursor with a parameter (OPEN / FETCH / CLOSE), FOR loop over a
+-- query, %ROWTYPE and RECORD variables, IF / ELSIF / CASE, exceptions.
+-- =====================================================================
+
+CREATE OR REPLACE FUNCTION fn_calc_raise_pct(p_employee_id INT,
+                                             p_as_of       DATE DEFAULT CURRENT_DATE)
+RETURNS NUMERIC
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_emp          RECORD;                 -- employee + position
+    v_contract     contract%ROWTYPE;       -- the open contract
+    v_cert         RECORD;                 -- one row of the explicit cursor
+    v_shift        RECORD;
+    v_lab          RECORD;                 -- lab workload (foreign data)
+    v_years        INT;
+    v_pct          NUMERIC := 0;
+    v_cert_pct     NUMERIC := 0;
+    v_night_shifts INT     := 0;
+
+    -- explicit cursor with a parameter: the certifications of one employee
+    cur_certs CURSOR (p_emp INT) FOR
+        SELECT c.name, ec.issued_on, ec.expired_on
+        FROM employee_certification ec
+        JOIN certification c ON c.certification_id = ec.certification_id
+        WHERE ec.employee_id = p_emp;
+BEGIN
+    -- 1. The employee (implicit cursor; STRICT -> exactly one row or an error)
+    BEGIN
+        SELECT e.employee_id, e.full_name, e.hire_date, p.title, p.pay_grade
+          INTO STRICT v_emp
+          FROM employee e
+          JOIN position p ON p.position_id = e.position_id
+         WHERE e.employee_id = p_employee_id;
+    EXCEPTION
+        WHEN no_data_found THEN
+            RAISE EXCEPTION 'Employee % does not exist', p_employee_id
+                  USING ERRCODE = 'no_data_found';
+    END;
+
+    -- 2. The open contract (implicit cursor + FOUND)
+    SELECT * INTO v_contract
+      FROM contract
+     WHERE employee_id = p_employee_id
+       AND end_date IS NULL
+     ORDER BY start_date DESC
+     LIMIT 1;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Employee % (%) has no open contract', p_employee_id, v_emp.full_name
+              USING ERRCODE = 'no_data_found';
+    END IF;
+
+    -- 3. Already raised in the last 12 months -> no raise
+    IF v_contract.last_raise_on IS NOT NULL
+       AND v_contract.last_raise_on > p_as_of - INTERVAL '12 months' THEN
+        RETURN 0;
+    END IF;
+
+    -- 4. Base by seniority
+    v_years := EXTRACT(YEAR FROM age(p_as_of, v_emp.hire_date));
+    v_pct := CASE
+                 WHEN v_years < 2  THEN 1.5
+                 WHEN v_years < 5  THEN 2.5
+                 WHEN v_years < 10 THEN 3.5
+                 ELSE 4.5
+             END;
+
+    -- 5. Certifications - explicit cursor, loop over its rows
+    OPEN cur_certs(p_employee_id);
+    LOOP
+        FETCH cur_certs INTO v_cert;
+        EXIT WHEN NOT FOUND;
+
+        IF v_cert.issued_on > p_as_of THEN
+            CONTINUE;                              -- not issued yet at that date
+        ELSIF v_cert.expired_on IS NULL THEN
+            v_cert_pct := v_cert_pct + 0.75;       -- never expires
+        ELSIF v_cert.expired_on >= p_as_of THEN
+            v_cert_pct := v_cert_pct + 0.5;        -- still valid
+        ELSE
+            v_cert_pct := v_cert_pct - 0.25;       -- expired, needs renewal
+        END IF;
+    END LOOP;
+    CLOSE cur_certs;
+    v_pct := v_pct + v_cert_pct;
+
+    -- 6. Night shifts in the last year - FOR loop over a query (implicit cursor)
+    FOR v_shift IN
+        SELECT s.shift_name
+        FROM employee_shift es
+        JOIN shift s ON s.shift_id = es.shift_id
+        WHERE es.employee_id = p_employee_id
+          AND es.work_date >  p_as_of - INTERVAL '1 year'
+          AND es.work_date <= p_as_of
+    LOOP
+        IF v_shift.shift_name LIKE 'Night%' THEN
+            v_night_shifts := v_night_shifts + 1;
+        END IF;
+    END LOOP;
+    v_pct := v_pct + LEAST(v_night_shifts * 0.1, 1.0);
+
+    -- 7. Part-time employees get 80%
+    IF EXISTS (SELECT 1 FROM parttime_employee WHERE employee_id = p_employee_id) THEN
+        v_pct := v_pct * 0.8;
+    END IF;
+
+    -- 8. Lab technicians: workload from the lab system (foreign tables).
+    --    The number of tests the technician handled is compared with the
+    --    average of all lab technicians. Both queries are sent to the lab
+    --    server as one remote query each (postgres_fdw push-down).
+    SELECT lt.technician_id INTO v_lab
+      FROM employee_lab_technician lt
+     WHERE lt.employee_id = p_employee_id;
+
+    IF FOUND THEN
+        SELECT (SELECT COUNT(*)
+                  FROM lab.lab_order o
+                  JOIN lab.contains c ON c.order_id = o.order_id
+                 WHERE o.technician_id = v_lab.technician_id)           AS my_tests,
+               (SELECT COUNT(*) FROM lab.contains)::NUMERIC
+             / NULLIF((SELECT COUNT(*) FROM lab.lab_technician), 0)    AS avg_tests
+          INTO v_lab;
+
+        IF v_lab.my_tests >= v_lab.avg_tests THEN
+            v_pct := v_pct + 1.0;
+        END IF;
+    END IF;
+
+    -- 9. Limit to 0% .. 8%
+    RETURN ROUND(GREATEST(0, LEAST(v_pct, 8.0)), 2);
+END;
+$$;
+```
+
+**הוכחה:**
+- תוכנית ראשית 2 קוראת לפונקציה לשמונה עובדים: עובדים במשרה מלאה עם ותק שונה (4, 14, 33), עובד במשרה חלקית (1) ושני טכנאים (5001 במשרה חלקית, 5002 במשרה מלאה). עובד 2 (בלי חוזה פתוח) ועובד 999999 (לא קיים) מראים את טיפול החריגות – ראו [D11](#d11-main-program-2--main2_annualraisessql).
+- השגיאות כשהן נזרקות ישירות לקורא – בדיקה T6:
+
+![T6](DBProject_345470181_329240709_328300504/step%204/images/09_Test_T6.png)
+
+## D4. Function 2 – fn_lab_staffing_report (REF CURSOR)
+
+**תיאור:** דוח איוש המעבדה עבור ה-HR. לכל טכנאי מוצגים נתוני ה-HR (סוג משרה, שעות שבועיות, השכר הנוכחי) ונתוני המעבדה (הזמנות, הזמנות פתוחות, בדיקות, ו**מדד עומס** = הבדיקות של הטכנאי חלקי הממוצע בהתמחות שלו). הפונקציה לא מחזירה את השורות עצמן: היא פותחת Cursor ומחזירה אותו (`REFCURSOR`), והקורא קורא ממנו ב-`FETCH`.
+
+פרמטרים: התמחות (או `NULL` לכל ההתמחויות), סדר המיון (`workload` / `salary` / `name`), ושם ה-Cursor. סדר המיון נבחר ב-`CASE`, ולכן ה-Cursor נפתח ב-`OPEN ... FOR EXECUTE` (SQL דינמי). לפני פתיחת ה-Cursor הפונקציה מדפיסה בלולאה סיכום של מספר הטכנאים לפי סוג משרה.
+
+**חריגות:** סדר מיון לא מוכר (`22023`), והתמחות שלא קיימת במערכת המעבדה (`P0002`).
+
+**הקוד** (`step 4/Function_LabStaffingReport.sql`):
+
+```sql
+-- =====================================================================
+-- Function_LabStaffingReport.sql  -  Hospital HR, Stage D
+-- FUNCTION 2: fn_lab_staffing_report(specialty, order_by, cursor_name)
+--             RETURNS REFCURSOR
+--
+-- A staffing report of the laboratory for HR: one row per lab technician
+-- with the HR side (employment type, weekly hours, current salary) and
+-- the lab side (orders, open orders, tests and a workload index =
+-- the technician's tests / the average of the specialty).
+-- The function does not return the rows themselves: it opens a cursor
+-- and returns it (REF CURSOR). The caller reads it with FETCH.
+--
+-- Parameters:
+--   p_specialty  - one lab specialty, or NULL for all of them
+--   p_order_by   - 'workload' (default) | 'salary' | 'name'
+--   p_cursor     - the name of the returned cursor (default 'lab_staff_cur')
+--
+-- Errors:
+--   unknown order_by   -> SQLSTATE 22023 (invalid_parameter_value)
+--   unknown specialty  -> SQLSTATE P0002 (no_data_found)
+--
+-- Programming elements: REF CURSOR (OPEN ... FOR EXECUTE), implicit
+-- cursor (PERFORM + FOUND), FOR loop over a query with a RECORD,
+-- CASE / IF, exceptions.
+--
+-- Usage (inside one transaction, the cursor lives until COMMIT):
+--   BEGIN;
+--   SELECT fn_lab_staffing_report('Hematology', 'salary');
+--   FETCH 10 FROM lab_staff_cur;
+--   COMMIT;
+-- =====================================================================
+
+CREATE OR REPLACE FUNCTION fn_lab_staffing_report(p_specialty VARCHAR   DEFAULT NULL,
+                                                  p_order_by  VARCHAR   DEFAULT 'workload',
+                                                  p_cursor    REFCURSOR DEFAULT 'lab_staff_cur')
+RETURNS REFCURSOR
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_order   TEXT;
+    v_summary RECORD;
+BEGIN
+    -- 1. Check the sort option (CASE gives the ORDER BY clause)
+    v_order := CASE lower(p_order_by)
+                   WHEN 'workload' THEN 'workload_index DESC, open_orders DESC'
+                   WHEN 'salary'   THEN 'current_salary DESC NULLS LAST'
+                   WHEN 'name'     THEN 'full_name'
+                   ELSE NULL
+               END;
+
+    IF v_order IS NULL THEN
+        RAISE EXCEPTION 'Unknown sort option "%": use workload, salary or name', p_order_by
+              USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+
+    -- 2. Check the specialty against the lab system (implicit cursor + FOUND)
+    IF p_specialty IS NOT NULL THEN
+        PERFORM 1 FROM lab.lab_technician WHERE specialty = p_specialty LIMIT 1;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Specialty "%" does not exist in the lab system', p_specialty
+                  USING ERRCODE = 'no_data_found';
+        END IF;
+    END IF;
+
+    -- 3. A short summary as messages: technicians per employment type
+    FOR v_summary IN
+        SELECT CASE
+                   WHEN f.employee_id  IS NOT NULL THEN 'Full-time'
+                   WHEN pt.employee_id IS NOT NULL THEN 'Part-time'
+                   ELSE 'Not onboarded'
+               END       AS employment_type,
+               COUNT(*)  AS technicians
+        FROM employee_lab_technician lt
+        JOIN employee e                ON e.employee_id  = lt.employee_id
+        JOIN position p                ON p.position_id  = e.position_id
+        LEFT JOIN fulltime_employee f  ON f.employee_id  = lt.employee_id
+        LEFT JOIN parttime_employee pt ON pt.employee_id = lt.employee_id
+        WHERE p_specialty IS NULL OR p.title = 'Lab Technician - ' || p_specialty
+        GROUP BY 1
+        ORDER BY 1
+    LOOP
+        RAISE NOTICE '% technicians: %', v_summary.employment_type, v_summary.technicians;
+    END LOOP;
+
+    -- 4. Open the REF CURSOR (dynamic SQL, because ORDER BY changes)
+    OPEN p_cursor FOR EXECUTE format($q$
+        SELECT employee_id, full_name, specialty, employment_type, weekly_hours,
+               current_salary, total_orders, open_orders, tests_in_orders, workload_index
+        FROM (SELECT s.employee_id,
+                     s.full_name,
+                     s.specialty,
+                     CASE
+                         WHEN f.employee_id  IS NOT NULL THEN 'Full-time'
+                         WHEN pt.employee_id IS NOT NULL THEN 'Part-time'
+                         ELSE 'Not onboarded'
+                     END                                            AS employment_type,
+                     CASE
+                         WHEN f.employee_id  IS NOT NULL THEN 40
+                         ELSE pt.max_weekly_hours
+                     END                                            AS weekly_hours,
+                     c.salary                                       AS current_salary,
+                     s.total_orders,
+                     s.open_orders,
+                     s.tests_in_orders,
+                     ROUND(s.tests_in_orders
+                           / AVG(s.tests_in_orders) OVER (PARTITION BY s.specialty), 3)
+                                                                    AS workload_index
+              FROM v_hr_lab_staff s
+              LEFT JOIN fulltime_employee f  ON f.employee_id  = s.employee_id
+              LEFT JOIN parttime_employee pt ON pt.employee_id = s.employee_id
+              LEFT JOIN contract c           ON c.employee_id  = s.employee_id
+                                            AND c.end_date IS NULL
+              WHERE $1 IS NULL OR s.specialty = $1) r
+        ORDER BY %s
+    $q$, v_order)
+    USING p_specialty;
+
+    RETURN p_cursor;
+END;
+$$;
+```
+
+**הוכחה:**
+- תוכנית ראשית 1 קוראת את ה-Cursor בלולאת `FETCH` ומדפיסה את 10 הטכנאים העמוסים ביותר בהמטולוגיה – ראו [D10](#d10-main-program-1--main1_labonboardingsql).
+- שימוש ישיר ב-`REFCURSOR` מתוך SQL – בדיקה T7: הפונקציה פותחת Cursor בשם `top_paid`, ו-`FETCH 5` קורא ממנו את 5 הטכנאים עם השכר הגבוה ביותר:
+
+![T7](DBProject_345470181_329240709_328300504/step%204/images/10_Test_T7.png)
+
+- השגיאות (מיון `age`, התמחות `Astrology`) – בצילום של T6 למעלה.
+
+## D5. Procedure 1 – pr_onboard_lab_technicians
+
+**תיאור:** הפרוצדורה משלימה את פרטי ההעסקה של טכנאי המעבדה שעדיין לא נקלטו (`onboarded_on IS NULL`). Cursor מפורש עובר על הטכנאים ומביא לכל אחד את העומס שלו ממערכת המעבדה. **יחס העומס** = הבדיקות של הטכנאי חלקי ממוצע ההתמחות.
+
+- **יחס ≥ 1 → משרה מלאה:** שורה ב-`fulltime_employee`. ימי חופשה: 18 + שנות ותק, עד 28. קרן הפנסיה: הנפוצה ביותר בבית החולים. השכר: ממוצע השכר הנוכחי של עובדי משרה מלאה באותה דרגת שכר.
+- **יחס < 1 → משרה חלקית:** שורה ב-`parttime_employee`. שעות שבועיות לפי היחס (≥0.97: 32, ≥0.93: 24, אחרת 16). שכר שעתי: ממוצע עובדי המשרה החלקית באותה דרגה. השכר החודשי: תעריף × שעות × 4.33.
+- **חוזה ראשון** מתאריך הגיוס, פתוח (`INSERT ... RETURNING`, המספר מה-Sequence). הטכנאי מסומן כנקלט (`UPDATE`).
+- טכנאי שלא פעיל במעבדה מדולג.
+- בסוף, תקציב מחלקת המעבדה (שהיה 0 מאז שלב ג׳) גדל בעלות השנתית של החוזים החדשים + 10% רזרבה.
+
+כל טכנאי מטופל בבלוק משנה עם `EXCEPTION`. שגיאה (למשל טכנאי שכבר יש לו סוג משרה → `unique_violation`) מבטלת רק את הטכנאי הזה ומדווחת, והשאר ממשיכים. הפרמטרים מסוג `INOUT` מחזירים כמה נקלטו למשרה מלאה, כמה למשרה חלקית, כמה דולגו וכמה נכשלו.
+
+**הקוד** (`step 4/Procedure_OnboardLabTechnicians.sql`):
+
+```sql
+-- =====================================================================
+-- Procedure_OnboardLabTechnicians.sql  -  Hospital HR, Stage D
+-- PROCEDURE 1: pr_onboard_lab_technicians(effective_date,
+--                  INOUT fulltime, INOUT parttime, INOUT skipped, INOUT failed)
+--
+-- In Stage C the 500 lab technicians became HR employees, but HR did not
+-- know their employment type or salary (a known limitation of Stage C).
+-- This procedure completes their employment details, based on their
+-- workload in the lab system (read live through the foreign tables):
+--
+--   workload ratio = tests the technician handled / average of the specialty
+--   ratio >= 1.00  -> FULL-TIME: annual leave 18 days + 1 per year of
+--                     seniority (max 28); the most common pension plan;
+--                     salary = average current salary of the same pay grade
+--   ratio <  1.00  -> PART-TIME: weekly hours by ratio (>= 0.97: 32 h,
+--                     >= 0.93: 24 h, else 16 h); hourly rate = average of the
+--                     part-time employees of the same pay grade;
+--                     salary = rate * weekly hours * 4.33 weeks
+--   inactive in the lab -> skipped
+--
+-- For every technician it inserts a FULLTIME_EMPLOYEE or PARTTIME_EMPLOYEE
+-- row and a first CONTRACT (from the hire date, open-ended), and marks the
+-- link row as onboarded. At the end the Laboratory department's budget is
+-- increased by the yearly cost of the new contracts (+10% reserve).
+--
+-- Every technician is handled in its own sub-block: an error (e.g. the
+-- technician already has an employment type) undoes only that technician
+-- and is reported; the others continue.
+--
+-- Programming elements: explicit cursor (OPEN / FETCH / CLOSE), implicit
+-- cursors (SELECT INTO STRICT, FOUND, GET DIAGNOSTICS ROW_COUNT), RECORD
+-- variables, LOOP, IF / ELSIF / CASE, DML (INSERT x3, UPDATE x2),
+-- exceptions (unique_violation, too_many_rows, OTHERS).
+-- =====================================================================
+
+CREATE OR REPLACE PROCEDURE pr_onboard_lab_technicians(
+        p_effective DATE DEFAULT CURRENT_DATE,
+        INOUT p_fulltime INT DEFAULT 0,
+        INOUT p_parttime INT DEFAULT 0,
+        INOUT p_skipped  INT DEFAULT 0,
+        INOUT p_failed   INT DEFAULT 0)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_lab_dept     department.department_id%TYPE;
+    v_pension      fulltime_employee.pension_plan%TYPE;
+    v_tech         RECORD;
+    v_ratio        NUMERIC;
+    v_years        INT;
+    v_hours        INT;
+    v_rate         NUMERIC(6,2);
+    v_salary       NUMERIC(10,2);
+    v_contract_id  contract.contract_id%TYPE;
+    v_yearly_cost  NUMERIC := 0;
+    v_rows         INT;
+
+    -- explicit cursor: technicians that were not onboarded yet, with their
+    -- lab workload. The average is computed over ALL the technicians of the
+    -- specialty (inner query), before the filter.
+    cur_tech CURSOR FOR
+        SELECT lt.employee_id, lt.technician_id, e.full_name, e.hire_date,
+               p.pay_grade, w.specialty, w.tests_in_orders, w.avg_tests, t.active
+        FROM employee_lab_technician lt
+        JOIN employee e  ON e.employee_id = lt.employee_id
+        JOIN position p  ON p.position_id = e.position_id
+        JOIN (SELECT s.employee_id, s.specialty, s.tests_in_orders,
+                     AVG(s.tests_in_orders) OVER (PARTITION BY s.specialty) AS avg_tests
+              FROM v_hr_lab_staff s) w ON w.employee_id = lt.employee_id
+        JOIN lab.lab_technician t ON t.technician_id = lt.technician_id
+        WHERE lt.onboarded_on IS NULL
+        ORDER BY lt.employee_id;
+BEGIN
+    -- 1. Nothing to do?
+    IF NOT EXISTS (SELECT 1 FROM employee_lab_technician WHERE onboarded_on IS NULL) THEN
+        RAISE NOTICE 'All lab technicians are already onboarded - nothing to do';
+        RETURN;
+    END IF;
+
+    -- 2. The Laboratory department (implicit cursor; must be exactly one)
+    BEGIN
+        SELECT department_id INTO STRICT v_lab_dept
+          FROM department
+         WHERE department_type = 'Laboratory';
+    EXCEPTION
+        WHEN no_data_found THEN
+            RAISE EXCEPTION 'There is no Laboratory department - run Stage C first';
+        WHEN too_many_rows THEN
+            RAISE EXCEPTION 'More than one Laboratory department - fix the data first';
+    END;
+
+    -- 3. The most common pension plan of the full-time employees
+    SELECT pension_plan INTO v_pension
+      FROM fulltime_employee
+     GROUP BY pension_plan
+     ORDER BY COUNT(*) DESC, pension_plan
+     LIMIT 1;
+    v_pension := COALESCE(v_pension, 'Migdal');
+
+    -- 4. The technicians, one by one
+    OPEN cur_tech;
+    LOOP
+        FETCH cur_tech INTO v_tech;
+        EXIT WHEN NOT FOUND;
+
+        IF v_tech.active <> 1 THEN
+            p_skipped := p_skipped + 1;
+            RAISE NOTICE 'Technician % (employee %) is inactive in the lab - skipped',
+                         v_tech.technician_id, v_tech.employee_id;
+            CONTINUE;
+        END IF;
+
+        BEGIN  -- sub-block: an error undoes only this technician
+            v_ratio := v_tech.tests_in_orders / NULLIF(v_tech.avg_tests, 0);
+            v_years := EXTRACT(YEAR FROM age(p_effective, v_tech.hire_date));
+
+            IF v_ratio >= 1.0 THEN
+                -- FULL-TIME
+                INSERT INTO fulltime_employee (annual_leave_days, pension_plan, employee_id)
+                VALUES (LEAST(18 + v_years, 28), v_pension, v_tech.employee_id);
+
+                SELECT ROUND(AVG(c.salary), 2) INTO v_salary
+                  FROM contract c
+                  JOIN employee e ON e.employee_id = c.employee_id
+                  JOIN position p ON p.position_id = e.position_id
+                 WHERE c.end_date IS NULL
+                   AND p.pay_grade = v_tech.pay_grade
+                   AND EXISTS (SELECT 1 FROM fulltime_employee f
+                               WHERE f.employee_id = e.employee_id);
+                v_salary := COALESCE(v_salary, 12000);
+                p_fulltime := p_fulltime + 1;
+            ELSE
+                -- PART-TIME
+                v_hours := CASE
+                               WHEN v_ratio >= 0.97 THEN 32
+                               WHEN v_ratio >= 0.93 THEN 24
+                               ELSE 16
+                           END;
+
+                SELECT ROUND(AVG(pt.hourly_rate), 2) INTO v_rate
+                  FROM parttime_employee pt
+                  JOIN employee e ON e.employee_id = pt.employee_id
+                  JOIN position p ON p.position_id = e.position_id
+                 WHERE p.pay_grade = v_tech.pay_grade;
+                v_rate := COALESCE(v_rate, 60);
+
+                INSERT INTO parttime_employee (hourly_rate, max_weekly_hours, employee_id)
+                VALUES (v_rate, v_hours, v_tech.employee_id);
+
+                v_salary := ROUND(v_rate * v_hours * 4.33, 2);
+                p_parttime := p_parttime + 1;
+            END IF;
+
+            -- first contract: from the hire date, open-ended (id from the sequence)
+            INSERT INTO contract (start_date, salary, end_date, employee_id)
+            VALUES (v_tech.hire_date, v_salary, NULL, v_tech.employee_id)
+            RETURNING contract_id INTO v_contract_id;
+
+            UPDATE employee_lab_technician
+               SET onboarded_on = p_effective
+             WHERE employee_id = v_tech.employee_id;
+
+            v_yearly_cost := v_yearly_cost + v_salary * 12;
+
+        EXCEPTION
+            WHEN unique_violation THEN
+                p_failed := p_failed + 1;
+                RAISE NOTICE 'Employee % (%) already has an employment type or contract - not changed',
+                             v_tech.employee_id, v_tech.full_name;
+            WHEN OTHERS THEN
+                p_failed := p_failed + 1;
+                RAISE NOTICE 'Employee % (%) failed: % [%]',
+                             v_tech.employee_id, v_tech.full_name, SQLERRM, SQLSTATE;
+        END;
+    END LOOP;
+    CLOSE cur_tech;
+
+    -- 5. Budget for the new contracts (+10% reserve)
+    UPDATE department
+       SET budget = budget + ROUND(v_yearly_cost * 1.10, 2)
+     WHERE department_id = v_lab_dept;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+
+    RAISE NOTICE 'Onboarded: % full-time, % part-time; skipped %, failed %',
+                 p_fulltime, p_parttime, p_skipped, p_failed;
+    RAISE NOTICE 'Laboratory budget raised by % (% department row updated)',
+                 ROUND(v_yearly_cost * 1.10, 2), v_rows;
+END;
+$$;
+```
+
+**הוכחה:**
+- ההרצה בתוכנית ראשית 1: לפני ההרצה 500 טכנאים לא נקלטו, אין להם חוזים ותקציב המעבדה 0. אחרי ההרצה: 251 במשרה מלאה, 249 במשרה חלקית, 500 חוזים ותקציב 80,663,060.94 – ראו [D10](#d10-main-program-1--main1_labonboardingsql).
+- הרצה חוזרת וחריגה – בדיקה T9. בהרצה חוזרת אין מה לקלוט. אחר כך עובד 5001 מסומן ידנית כ"לא נקלט", אבל כבר יש לו שורת משרה חלקית. ה-`unique_violation` נתפס, רק הוא נכשל (`p_failed = 1`), והסימון שלו לא השתנה:
+
+![T9](DBProject_345470181_329240709_328300504/step%204/images/12_Test_T9.png)
+
+## D6. Procedure 2 – pr_apply_annual_raises
+
+**תיאור:** הפרוצדורה נותנת העלאה שנתית לכל העובדים עם חוזה פתוח, במחלקה אחת או בכל בית החולים (`NULL`). Cursor מפורש עם פרמטר (המחלקה) עובר על העובדים. לכל עובד:
+
+1. אחוז ההעלאה מחושב ב-`fn_calc_raise_pct`. אם הוא 0% → העובד מדולג (`CONTINUE`).
+2. העלות השנתית של ההעלאה (`(שכר חדש − שכר ישן) × 12`) נבדקת מול תקציב המחלקה. אם אין מספיק תקציב → העובד מדולג.
+3. `UPDATE` של השכר בחוזה (הטריגר בודק ורושם Audit), ו-`UPDATE` של תקציב המחלקה. `GET DIAGNOSTICS ROW_COUNT` מוודא שהמחלקה עודכנה.
+
+כל עובד מטופל בבלוק משנה עם `EXCEPTION` (`no_data_found` מהפונקציה, `check_violation` מהטריגר, `OTHERS`). שגיאה מבטלת רק את העובד הזה. בסוף מודפס סיכום עם סיבות הדילוג. הפרמטרים מסוג `INOUT` מחזירים כמה קיבלו העלאה, כמה דולגו ומה העלות השנתית הכוללת.
+
+**הקוד** (`step 4/Procedure_ApplyAnnualRaises.sql`):
+
+```sql
+-- =====================================================================
+-- Procedure_ApplyAnnualRaises.sql  -  Hospital HR, Stage D
+-- PROCEDURE 2: pr_apply_annual_raises(department_id, as_of_date,
+--                  INOUT raised, INOUT skipped, INOUT total_cost)
+--
+-- Gives the annual raise to every employee with an open contract, in one
+-- department or (department_id = NULL) in the whole hospital.
+-- For every employee:
+--   1. the raise in percent is calculated by fn_calc_raise_pct (function 1);
+--      0% -> skipped (e.g. already raised in the last 12 months);
+--   2. the yearly cost of the raise ((new - old salary) * 12) is checked
+--      against the department's budget - not enough budget -> skipped;
+--   3. the contract salary is updated (the trigger trg_contract_salary_guard
+--      checks the change and writes it to SALARY_AUDIT), and the cost is
+--      taken from the department's budget.
+-- Every employee is handled in its own sub-block: an error (from the
+-- function or from the trigger) undoes only this employee and is reported.
+--
+-- Programming elements: explicit cursor with a parameter, %ROWTYPE and
+-- RECORD variables, LOOP / CONTINUE, IF, DML (UPDATE contract,
+-- UPDATE department), GET DIAGNOSTICS, exceptions (no_data_found,
+-- check_violation, OTHERS), calling a function.
+-- =====================================================================
+
+CREATE OR REPLACE PROCEDURE pr_apply_annual_raises(
+        p_department_id INT  DEFAULT NULL,
+        p_as_of         DATE DEFAULT CURRENT_DATE,
+        INOUT p_raised     INT     DEFAULT 0,
+        INOUT p_skipped    INT     DEFAULT 0,
+        INOUT p_total_cost NUMERIC DEFAULT 0)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_dept        department%ROWTYPE;
+    v_emp         RECORD;
+    v_pct         NUMERIC;
+    v_new_salary  NUMERIC(10,2);
+    v_yearly_cost NUMERIC(12,2);
+    v_budget      department.budget%TYPE;
+    v_rows        INT;
+    v_no_raise    INT := 0;
+    v_no_budget   INT := 0;
+    v_errors      INT := 0;
+
+    -- explicit cursor with a parameter: employees with an open contract
+    cur_emp CURSOR (p_dept INT) FOR
+        SELECT e.employee_id, e.full_name, e.department_id,
+               c.contract_id, c.salary
+        FROM employee e
+        JOIN contract c ON c.employee_id = e.employee_id
+                       AND c.end_date IS NULL
+        WHERE p_dept IS NULL OR e.department_id = p_dept
+        ORDER BY e.department_id, e.employee_id;
+BEGIN
+    -- 1. Check the department (implicit cursor + FOUND)
+    IF p_department_id IS NOT NULL THEN
+        SELECT * INTO v_dept FROM department WHERE department_id = p_department_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Department % does not exist', p_department_id
+                  USING ERRCODE = 'foreign_key_violation';
+        END IF;
+        RAISE NOTICE 'Annual raises for department % (%), as of %',
+                     v_dept.department_id, v_dept.name, p_as_of;
+    ELSE
+        RAISE NOTICE 'Annual raises for the whole hospital, as of %', p_as_of;
+    END IF;
+
+    -- 2. The employees, one by one
+    OPEN cur_emp(p_department_id);
+    LOOP
+        FETCH cur_emp INTO v_emp;
+        EXIT WHEN NOT FOUND;
+
+        BEGIN  -- sub-block: an error undoes only this employee
+            v_pct := fn_calc_raise_pct(v_emp.employee_id, p_as_of);
+
+            IF v_pct = 0 THEN
+                v_no_raise := v_no_raise + 1;
+                p_skipped  := p_skipped + 1;
+                CONTINUE;
+            END IF;
+
+            v_new_salary  := ROUND(v_emp.salary * (1 + v_pct / 100), 2);
+            v_yearly_cost := (v_new_salary - v_emp.salary) * 12;
+
+            SELECT budget INTO v_budget
+              FROM department
+             WHERE department_id = v_emp.department_id;
+
+            IF v_budget < v_yearly_cost THEN
+                v_no_budget := v_no_budget + 1;
+                p_skipped   := p_skipped + 1;
+                RAISE NOTICE 'Employee % (%): raise of % costs % a year, department budget is only % - skipped',
+                             v_emp.employee_id, v_emp.full_name, v_pct || '%', v_yearly_cost, v_budget;
+                CONTINUE;
+            END IF;
+
+            -- the trigger trg_contract_salary_guard checks this change and audits it
+            UPDATE contract
+               SET salary        = v_new_salary,
+                   last_raise_on = p_as_of
+             WHERE contract_id = v_emp.contract_id;
+
+            UPDATE department
+               SET budget = budget - v_yearly_cost
+             WHERE department_id = v_emp.department_id;
+            GET DIAGNOSTICS v_rows = ROW_COUNT;
+
+            IF v_rows = 1 THEN
+                p_raised     := p_raised + 1;
+                p_total_cost := p_total_cost + v_yearly_cost;
+            END IF;
+
+        EXCEPTION
+            WHEN no_data_found THEN
+                v_errors  := v_errors + 1;
+                p_skipped := p_skipped + 1;
+                RAISE NOTICE 'Employee % skipped: %', v_emp.employee_id, SQLERRM;
+            WHEN check_violation THEN
+                v_errors  := v_errors + 1;
+                p_skipped := p_skipped + 1;
+                RAISE NOTICE 'Employee % rejected by the contract rules: %', v_emp.employee_id, SQLERRM;
+            WHEN OTHERS THEN
+                v_errors  := v_errors + 1;
+                p_skipped := p_skipped + 1;
+                RAISE NOTICE 'Employee % failed: % [%]', v_emp.employee_id, SQLERRM, SQLSTATE;
+        END;
+    END LOOP;
+    CLOSE cur_emp;
+
+    RAISE NOTICE 'Raised: %, total yearly cost: %', p_raised, p_total_cost;
+    RAISE NOTICE 'Skipped: % (no raise due: %, not enough budget: %, errors: %)',
+                 p_skipped, v_no_raise, v_no_budget, v_errors;
+END;
+$$;
+```
+
+**הוכחה:**
+- ההרצה בתוכנית ראשית 2: 1,014 עובדים קיבלו העלאה, עלות שנתית 5,354,104.20. השכר וה-`last_raise_on` עודכנו, וב-`salary_audit` נוספו 1,014 שורות – ראו [D11](#d11-main-program-2--main2_annualraisessql).
+- הסתעפויות וחריגות – בדיקה T8: מחלקה שלא קיימת → שגיאה. הרצה חוזרת → כל 3 העובדים במחלקה 347 כבר קיבלו העלאה השנה ("no raise due: 3"). אחרי שתקציב המחלקה ירד ל-10 → כל ההעלאות נדחות בגלל תקציב ("not enough budget: 3"):
+
+![T8](DBProject_345470181_329240709_328300504/step%204/images/11_Test_T8.png)
+
+## D7. Trigger 1 – trg_contract_salary_guard (UPDATE)
+
+**תיאור:** טריגר `BEFORE UPDATE OF salary, end_date ON contract`, לכל שורה. הוא שומר על כללי החוזה:
+
+- **שינוי שכר:** אסור בחוזה שכבר הסתיים. אסור להוריד שכר. העלאה של יותר מ-20% דורשת אישור ידני ולכן נדחית. שינוי תקין מעדכן את `last_raise_on` (אם ה-`UPDATE` לא עדכן אותו) ונרשם ב-`salary_audit` עם אחוז השינוי.
+- **שינוי תאריך סיום:** אסור לשנות תאריך סיום של חוזה שכבר הסתיים. אסור לסיים חוזה לפני המשמרת האחרונה של העובד בחוזה הזה.
+
+שגיאה נזרקת עם `SQLSTATE 23514` (`check_violation`), והפרוצדורה `pr_apply_annual_raises` תופסת אותה.
+
+**הקוד** (`step 4/Trigger_ContractSalaryGuard.sql`):
+
+```sql
+-- =====================================================================
+-- Trigger_ContractSalaryGuard.sql  -  Hospital HR, Stage D
+-- TRIGGER 1 (UPDATE): trg_contract_salary_guard
+--   BEFORE UPDATE OF salary, end_date ON contract, FOR EACH ROW
+--
+-- Rules for changing a contract:
+--   salary change:
+--     * a contract that already ended cannot get a new salary;
+--     * the salary cannot be reduced;
+--     * a raise above 20% needs a manual approval -> rejected here;
+--     * a valid change sets last_raise_on (if the UPDATE did not set it)
+--       and is written to SALARY_AUDIT (old, new, %, when, who).
+--   end_date change:
+--     * the end date of a contract that already ended cannot be changed;
+--     * a contract cannot end before the employee's last recorded shift.
+-- A rejected change raises an error with SQLSTATE 23514 (check_violation),
+-- which the procedure pr_apply_annual_raises catches.
+--
+-- Programming elements: trigger function (NEW / OLD / TG_OP), RECORD,
+-- IF / ELSIF, DML (INSERT into SALARY_AUDIT), exceptions.
+-- =====================================================================
+
+CREATE OR REPLACE FUNCTION trg_fn_contract_salary_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_pct        NUMERIC(6,2);
+    v_last_shift DATE;
+BEGIN
+    -- ---------------- salary ----------------
+    IF NEW.salary IS DISTINCT FROM OLD.salary THEN
+
+        IF OLD.end_date IS NOT NULL AND OLD.end_date < CURRENT_DATE THEN
+            RAISE EXCEPTION 'Contract % ended on %: the salary of a closed contract cannot be changed',
+                  OLD.contract_id, OLD.end_date
+                  USING ERRCODE = 'check_violation';
+        ELSIF NEW.salary < OLD.salary THEN
+            RAISE EXCEPTION 'Contract %: the salary cannot be reduced (% -> %)',
+                  OLD.contract_id, OLD.salary, NEW.salary
+                  USING ERRCODE = 'check_violation';
+        END IF;
+
+        v_pct := ROUND((NEW.salary - OLD.salary) / OLD.salary * 100, 2);
+
+        IF v_pct > 20 THEN
+            RAISE EXCEPTION 'Contract %: a raise of % is above the 20%% limit and needs a manual approval',
+                  OLD.contract_id, v_pct || '%'
+                  USING ERRCODE = 'check_violation';
+        END IF;
+
+        -- stamp the raise date if the UPDATE did not set it
+        IF NEW.last_raise_on IS NOT DISTINCT FROM OLD.last_raise_on THEN
+            NEW.last_raise_on := GREATEST(CURRENT_DATE, NEW.start_date);
+        END IF;
+
+        INSERT INTO salary_audit (contract_id, employee_id, old_salary, new_salary, change_pct)
+        VALUES (OLD.contract_id, OLD.employee_id, OLD.salary, NEW.salary, v_pct);
+    END IF;
+
+    -- ---------------- end date ----------------
+    IF NEW.end_date IS DISTINCT FROM OLD.end_date THEN
+
+        IF OLD.end_date IS NOT NULL AND OLD.end_date < CURRENT_DATE THEN
+            RAISE EXCEPTION 'Contract % already ended on %: its end date cannot be changed',
+                  OLD.contract_id, OLD.end_date
+                  USING ERRCODE = 'check_violation';
+        END IF;
+
+        IF NEW.end_date IS NOT NULL THEN
+            SELECT MAX(work_date) INTO v_last_shift
+              FROM employee_shift
+             WHERE employee_id = NEW.employee_id
+               AND work_date >= NEW.start_date;
+
+            IF v_last_shift > NEW.end_date THEN
+                RAISE EXCEPTION 'Contract % cannot end on %: the employee has a shift on %',
+                      OLD.contract_id, NEW.end_date, v_last_shift
+                      USING ERRCODE = 'check_violation';
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_contract_salary_guard ON contract;
+
+CREATE TRIGGER trg_contract_salary_guard
+    BEFORE UPDATE OF salary, end_date ON contract
+    FOR EACH ROW
+    EXECUTE FUNCTION trg_fn_contract_salary_guard();
+```
+
+**הוכחה:**
+- בתוכנית ראשית 2 כל 1,014 ההעלאות עברו דרך הטריגר, וכל אחת נרשמה ב-`salary_audit` (בצילום של D11 – 6 השורות של עובדי הדוגמה).
+- T1 – העלאה תקינה של 5%: השכר מתעדכן ושורה חדשה נוספת ל-`salary_audit`:
+
+![T1](DBProject_345470181_329240709_328300504/step%204/images/04_Test_T1.png)
+
+- T2 – ארבעה שינויים שהטריגר דוחה: העלאה של 30%, הורדת שכר, שכר חדש לחוזה שהסתיים, ותאריך סיום חדש לחוזה שהסתיים:
+
+![T2](DBProject_345470181_329240709_328300504/step%204/images/05_Test_T2.png)
+
+- T3 – אי אפשר לסיים חוזה לפני המשמרת האחרונה. סיום אחרי המשמרת עובר:
+
+![T3](DBProject_345470181_329240709_328300504/step%204/images/06_Test_T3.png)
+
+## D8. Trigger 2 – trg_employee_shift_check (INSERT / UPDATE)
+
+**תיאור:** טריגר `BEFORE INSERT OR UPDATE ON employee_shift`, לכל שורה. הוא בודק שיבוץ של עובד למשמרת:
+
+1. לא לפני תאריך הגיוס.
+2. לעובד יש חוזה פעיל בתאריך המשמרת.
+3. אין חפיפה בין שתי משמרות של אותו עובד באותו יום. לולאה עוברת על המשמרות של העובד באותו שבוע, ו-`fn_shift_minutes` מחשבת את אורך כל משמרת, כולל משמרות שעוברות את חצות.
+4. **עובד במשרה חלקית** לא עובר את `max_weekly_hours` שלו בשבוע (שני–ראשון).
+
+ב-`UPDATE` הגרסה הישנה של השורה לא נספרת (`TG_OP`, `OLD`).
+
+**הקוד** (`step 4/Trigger_EmployeeShiftCheck.sql`):
+
+```sql
+-- =====================================================================
+-- Trigger_EmployeeShiftCheck.sql  -  Hospital HR, Stage D
+-- TRIGGER 2 (INSERT and UPDATE): trg_employee_shift_check
+--   BEFORE INSERT OR UPDATE ON employee_shift, FOR EACH ROW
+--
+-- Rules for putting an employee on a shift:
+--   1. not before the employee's hire date;
+--   2. the employee must have a contract that is active on the work date;
+--   3. no two shifts of the same employee may overlap on the same day;
+--   4. a PART-TIME employee may not work more hours in that week
+--      (Monday-Sunday) than the max_weekly_hours of the contract terms.
+-- Uses the helper function fn_shift_minutes (Helper_ShiftMinutes.sql).
+-- On UPDATE the row's old version is not counted.
+--
+-- Programming elements: trigger function (NEW / OLD / TG_OP), implicit
+-- cursor (SELECT INTO STRICT), %ROWTYPE and RECORD, FOR loop over a query,
+-- IF, exceptions (no_data_found -> own error message).
+-- =====================================================================
+
+CREATE OR REPLACE FUNCTION trg_fn_employee_shift_check()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_emp          RECORD;
+    v_shift        shift%ROWTYPE;
+    v_other        RECORD;
+    v_new_start    INT;
+    v_new_len      INT;
+    v_other_start  INT;
+    v_other_len    INT;
+    v_week_minutes INT := 0;
+BEGIN
+    -- the employee (with the part-time limit, NULL for others) and the shift
+    BEGIN
+        SELECT e.employee_id, e.full_name, e.hire_date, pt.max_weekly_hours
+          INTO STRICT v_emp
+          FROM employee e
+          LEFT JOIN parttime_employee pt ON pt.employee_id = e.employee_id
+         WHERE e.employee_id = NEW.employee_id;
+
+        SELECT * INTO STRICT v_shift FROM shift WHERE shift_id = NEW.shift_id;
+    EXCEPTION
+        WHEN no_data_found THEN
+            RAISE EXCEPTION 'Employee % or shift % does not exist', NEW.employee_id, NEW.shift_id
+                  USING ERRCODE = 'foreign_key_violation';
+    END;
+
+    -- rule 1: not before the hire date
+    IF NEW.work_date < v_emp.hire_date THEN
+        RAISE EXCEPTION 'Employee % (%) was hired on % - cannot work on %',
+              v_emp.employee_id, v_emp.full_name, v_emp.hire_date, NEW.work_date
+              USING ERRCODE = 'check_violation';
+    END IF;
+
+    -- rule 2: an active contract on the work date
+    IF NOT EXISTS (SELECT 1 FROM contract c
+                   WHERE c.employee_id = NEW.employee_id
+                     AND c.start_date <= NEW.work_date
+                     AND (c.end_date IS NULL OR c.end_date >= NEW.work_date)) THEN
+        RAISE EXCEPTION 'Employee % (%) has no active contract on %',
+              v_emp.employee_id, v_emp.full_name, NEW.work_date
+              USING ERRCODE = 'check_violation';
+    END IF;
+
+    v_new_start := split_part(v_shift.start_time, ':', 1)::INT * 60
+                 + split_part(v_shift.start_time, ':', 2)::INT;
+    v_new_len   := fn_shift_minutes(v_shift.start_time, v_shift.end_time);
+
+    -- rules 3 + 4: the employee's other shifts in the same week
+    FOR v_other IN
+        SELECT es.work_date, s.shift_id, s.shift_name, s.start_time, s.end_time
+        FROM employee_shift es
+        JOIN shift s ON s.shift_id = es.shift_id
+        WHERE es.employee_id = NEW.employee_id
+          AND date_trunc('week', es.work_date) = date_trunc('week', NEW.work_date)
+          AND NOT (TG_OP = 'UPDATE'
+                   AND es.employee_id = OLD.employee_id
+                   AND es.work_date   = OLD.work_date
+                   AND es.shift_id    = OLD.shift_id)
+    LOOP
+        v_other_len    := fn_shift_minutes(v_other.start_time, v_other.end_time);
+        v_week_minutes := v_week_minutes + v_other_len;
+
+        IF v_other.work_date = NEW.work_date THEN
+            v_other_start := split_part(v_other.start_time, ':', 1)::INT * 60
+                           + split_part(v_other.start_time, ':', 2)::INT;
+            -- two intervals overlap if each one starts before the other ends
+            IF v_new_start < v_other_start + v_other_len
+               AND v_other_start < v_new_start + v_new_len THEN
+                RAISE EXCEPTION 'Shift "%" (%-%) overlaps shift "%" (%-%) of employee % on %',
+                      v_shift.shift_name, v_shift.start_time, v_shift.end_time,
+                      v_other.shift_name, v_other.start_time, v_other.end_time,
+                      NEW.employee_id, NEW.work_date
+                      USING ERRCODE = 'check_violation';
+            END IF;
+        END IF;
+    END LOOP;
+
+    IF v_emp.max_weekly_hours IS NOT NULL
+       AND v_week_minutes + v_new_len > v_emp.max_weekly_hours * 60 THEN
+        RAISE EXCEPTION 'Part-time employee % (%) would work % hours in the week of % - the limit is % hours',
+              v_emp.employee_id, v_emp.full_name,
+              ROUND((v_week_minutes + v_new_len) / 60.0, 1),
+              date_trunc('week', NEW.work_date)::DATE, v_emp.max_weekly_hours
+              USING ERRCODE = 'check_violation';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_employee_shift_check ON employee_shift;
+
+CREATE TRIGGER trg_employee_shift_check
+    BEFORE INSERT OR UPDATE ON employee_shift
+    FOR EACH ROW
+    EXECUTE FUNCTION trg_fn_employee_shift_check();
+```
+
+**הוכחה:**
+- T4 – שיבוץ תקין של טכנאי 5002 (שנקלט בתוכנית ראשית 1), ושלושה שיבוצים שנדחים: חפיפה, לפני הגיוס, ובלי חוזה פעיל. אותם כללים נבדקים גם ב-`UPDATE`:
+
+![T4](DBProject_345470181_329240709_328300504/step%204/images/07_Test_T4.png)
+
+- T5 – טכנאי 5001 במשרה חלקית (32 שעות): ארבע משמרות של 8 שעות באותו שבוע עוברות, החמישית (40 שעות) נדחית, ומשמרת בשבוע הבא עוברת:
+
+![T5](DBProject_345470181_329240709_328300504/step%204/images/08_Test_T5.png)
+
+## D9. Helper function – fn_shift_minutes
+
+**תיאור:** פונקציית עזר שמחזירה את אורך המשמרת בדקות. שעות המשמרת נשמרות כטקסט `HH:MM` (שלב א׳). משמרת שהסיום שלה לפני ההתחלה עוברת את חצות (למשל 22:30–06:30 = 480 דקות). טקסט לא תקין זורק שגיאה. הטריגר `trg_employee_shift_check` משתמש בה.
+
+**הקוד** (`step 4/Helper_ShiftMinutes.sql`):
+
+```sql
+-- =====================================================================
+-- Helper_ShiftMinutes.sql  -  Hospital HR, Stage D
+-- Helper function (used by the trigger trg_employee_shift_check).
+--
+-- fn_shift_minutes(start_time, end_time) -> the length of a shift in
+-- minutes. Shift times are stored as text 'HH:MM'. A shift whose end is
+-- before its start crosses midnight (e.g. 22:00-06:00 = 480 minutes).
+-- =====================================================================
+
+CREATE OR REPLACE FUNCTION fn_shift_minutes(p_start VARCHAR, p_end VARCHAR)
+RETURNS INT
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+    v_start INT;
+    v_end   INT;
+BEGIN
+    -- 'HH:MM' -> minutes from midnight
+    v_start := split_part(p_start, ':', 1)::INT * 60 + split_part(p_start, ':', 2)::INT;
+    v_end   := split_part(p_end,   ':', 1)::INT * 60 + split_part(p_end,   ':', 2)::INT;
+
+    IF v_end > v_start THEN
+        RETURN v_end - v_start;              -- same day
+    ELSE
+        RETURN v_end + 24 * 60 - v_start;    -- crosses midnight
+    END IF;
+
+EXCEPTION
+    WHEN invalid_text_representation THEN
+        RAISE EXCEPTION 'Invalid shift time "%"-"%": expected HH:MM', p_start, p_end
+              USING ERRCODE = 'invalid_parameter_value';
+END;
+$$;
+
+-- Check
+SELECT fn_shift_minutes('08:00', '16:00') AS day_shift,
+       fn_shift_minutes('22:30', '06:30') AS night_shift;
+```
+
+**הוכחה:** בצילום "Creating the programs" ב-[D1](#d1-changes-to-the-database--altertablesql): משמרת בוקר 08:00–16:00 ומשמרת לילה 22:30–06:30 – שתיהן 480 דקות.
+
+## D10. Main program 1 – Main1_LabOnboarding.sql
+
+**תיאור:** בלוק `DO` שקורא לפרוצדורה `pr_onboard_lab_technicians` (עם משתני `INOUT`) ומדפיס את התוצאה. אחר כך הוא קורא לפונקציה `fn_lab_staffing_report('Hematology', 'workload')`, מקבל ממנה `REFCURSOR`, קורא אותו בלולאת `FETCH` ומדפיס את 10 הטכנאים העמוסים ביותר. כל שגיאה מודפסת ונזרקת מחדש (`RAISE`), כך שכל התוכנית מתבטלת. לפני התוכנית ואחריה הקובץ מציג את מצב המסד.
+
+**הקוד** (`step 4/Main1_LabOnboarding.sql`):
+
+```sql
+-- =====================================================================
+-- Main1_LabOnboarding.sql  -  Hospital HR, Stage D
+-- MAIN PROGRAM 1: onboarding the lab technicians + staffing report
+--
+-- Calls:
+--   PROCEDURE pr_onboard_lab_technicians  - completes the employment
+--             details (full-time / part-time + first contract) of the lab
+--             technicians that were linked in Stage C;
+--   FUNCTION  fn_lab_staffing_report      - returns a REF CURSOR with the
+--             staffing report of one specialty; the program reads it with
+--             FETCH in a loop and prints the first 10 rows.
+--
+-- The file has three parts: the state BEFORE, the main program (DO block),
+-- and the state AFTER - so the change in the database can be seen.
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+-- BEFORE
+-- ---------------------------------------------------------------------
+SELECT COUNT(*)                                          AS technicians,
+       COUNT(*) FILTER (WHERE lt.onboarded_on IS NULL)    AS not_onboarded,
+       COUNT(f.employee_id)                               AS fulltime,
+       COUNT(pt.employee_id)                              AS parttime,
+       (SELECT COUNT(*) FROM contract c
+         WHERE c.employee_id IN (SELECT employee_id FROM employee_lab_technician)) AS contracts,
+       (SELECT budget FROM department WHERE department_type = 'Laboratory')      AS lab_budget
+FROM employee_lab_technician lt
+LEFT JOIN fulltime_employee f  ON f.employee_id  = lt.employee_id
+LEFT JOIN parttime_employee pt ON pt.employee_id = lt.employee_id;
+
+
+-- ---------------------------------------------------------------------
+-- MAIN PROGRAM
+-- ---------------------------------------------------------------------
+DO $$
+DECLARE
+    v_fulltime INT := 0;
+    v_parttime INT := 0;
+    v_skipped  INT := 0;
+    v_failed   INT := 0;
+    v_cur      REFCURSOR;
+    v_row      RECORD;
+    v_count    INT := 0;
+BEGIN
+    RAISE NOTICE '=== Step 1: CALL pr_onboard_lab_technicians ===';
+    CALL pr_onboard_lab_technicians(CURRENT_DATE, v_fulltime, v_parttime, v_skipped, v_failed);
+
+    IF v_fulltime + v_parttime = 0 THEN
+        RAISE NOTICE 'No technician was onboarded in this run';
+    ELSE
+        RAISE NOTICE 'Result: % full-time + % part-time = % technicians onboarded',
+                     v_fulltime, v_parttime, v_fulltime + v_parttime;
+    END IF;
+
+    RAISE NOTICE '=== Step 2: fn_lab_staffing_report(''Hematology'', ''workload'') ===';
+    v_cur := fn_lab_staffing_report('Hematology', 'workload');
+
+    LOOP
+        FETCH v_cur INTO v_row;
+        EXIT WHEN NOT FOUND OR v_count >= 10;
+        v_count := v_count + 1;
+        RAISE NOTICE '%. % (emp %) | % % h | salary % | orders % (open %) | tests % | index %',
+                     v_count, v_row.full_name, v_row.employee_id,
+                     v_row.employment_type, v_row.weekly_hours, v_row.current_salary,
+                     v_row.total_orders, v_row.open_orders,
+                     v_row.tests_in_orders, v_row.workload_index;
+    END LOOP;
+    CLOSE v_cur;
+
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE NOTICE 'Main program 1 failed: % [%]', SQLERRM, SQLSTATE;
+        RAISE;   -- undo everything
+END;
+$$;
+
+
+-- ---------------------------------------------------------------------
+-- AFTER
+-- ---------------------------------------------------------------------
+SELECT COUNT(*)                                          AS technicians,
+       COUNT(*) FILTER (WHERE lt.onboarded_on IS NULL)    AS not_onboarded,
+       COUNT(f.employee_id)                               AS fulltime,
+       COUNT(pt.employee_id)                              AS parttime,
+       (SELECT COUNT(*) FROM contract c
+         WHERE c.employee_id IN (SELECT employee_id FROM employee_lab_technician)) AS contracts,
+       (SELECT budget FROM department WHERE department_type = 'Laboratory')      AS lab_budget
+FROM employee_lab_technician lt
+LEFT JOIN fulltime_employee f  ON f.employee_id  = lt.employee_id
+LEFT JOIN parttime_employee pt ON pt.employee_id = lt.employee_id;
+
+-- a few of the new rows
+SELECT lt.employee_id, e.full_name, lt.onboarded_on,
+       CASE WHEN f.employee_id IS NOT NULL THEN 'Full-time' ELSE 'Part-time' END AS type,
+       f.annual_leave_days, f.pension_plan, pt.hourly_rate, pt.max_weekly_hours,
+       c.contract_id, c.start_date, c.salary
+FROM employee_lab_technician lt
+JOIN employee e                ON e.employee_id  = lt.employee_id
+JOIN contract c                ON c.employee_id  = lt.employee_id
+LEFT JOIN fulltime_employee f  ON f.employee_id  = lt.employee_id
+LEFT JOIN parttime_employee pt ON pt.employee_id = lt.employee_id
+ORDER BY lt.employee_id
+LIMIT 6;
+```
+
+**הוכחה:** לפני ההרצה – 500 טכנאים לא נקלטו, 0 חוזים, תקציב מעבדה 0. אחרי ההרצה – 0 לא נקלטו, 251 במשרה מלאה, 249 במשרה חלקית, 500 חוזים, ותקציב 80,663,060.94. בהמשך מופיעות שורות לדוגמה מהטבלאות שהתעדכנו:
+
+![Main 1](DBProject_345470181_329240709_328300504/step%204/images/02_Main1_LabOnboarding.png)
+
+## D11. Main program 2 – Main2_AnnualRaises.sql
+
+**תיאור:** בלוק `DO` שקורא לפונקציה `fn_calc_raise_pct` בלולאת `FOREACH` על 8 עובדים לדוגמה (תצוגה מקדימה). כל קריאה נמצאת בבלוק עם `EXCEPTION`, ולכן עובד בלי חוזה ועובד שלא קיים מדווחים בלי לעצור את התוכנית. אחר כך הבלוק קורא לפרוצדורה `pr_apply_annual_raises` לכל בית החולים ומדפיס סיכום. לפני התוכנית ואחריה הקובץ מציג את מצב המסד ואת שורות ה-Audit שהטריגר כתב.
+
+**הקוד** (`step 4/Main2_AnnualRaises.sql`):
+
+```sql
+-- =====================================================================
+-- Main2_AnnualRaises.sql  -  Hospital HR, Stage D
+-- MAIN PROGRAM 2: the annual salary raises
+--
+-- Calls:
+--   FUNCTION  fn_calc_raise_pct       - a preview: the raise each of a few
+--             sample employees deserves (different kinds of employees,
+--             and two that cause an error, to show the error handling);
+--   PROCEDURE pr_apply_annual_raises  - gives the raises to the whole
+--             hospital (the trigger trg_contract_salary_guard audits every
+--             change in SALARY_AUDIT).
+--
+-- Run after Main1_LabOnboarding.sql (so the lab technicians already have
+-- contracts and get raises too). Running it again in the same year gives
+-- no new raises (everyone was raised in the last 12 months).
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+-- BEFORE
+-- ---------------------------------------------------------------------
+SELECT (SELECT COUNT(*) FROM salary_audit)                                 AS audit_rows,
+       (SELECT COUNT(*) FROM contract WHERE last_raise_on IS NOT NULL)     AS raised_contracts,
+       (SELECT SUM(salary) FROM contract WHERE end_date IS NULL)           AS monthly_payroll,
+       (SELECT SUM(budget) FROM department)                                AS total_budget;
+
+SELECT c.employee_id, e.full_name, c.contract_id, c.salary, c.last_raise_on
+FROM contract c
+JOIN employee e ON e.employee_id = c.employee_id
+WHERE c.end_date IS NULL
+  AND c.employee_id IN (1, 4, 14, 33, 5001, 5002)
+ORDER BY c.employee_id;
+
+
+-- ---------------------------------------------------------------------
+-- MAIN PROGRAM
+-- ---------------------------------------------------------------------
+DO $$
+DECLARE
+    v_sample  INT[] := ARRAY[1, 4, 14, 33, 5001, 5002, 2, 999999];
+    v_emp_id  INT;
+    v_pct     NUMERIC;
+    v_raised  INT     := 0;
+    v_skipped INT     := 0;
+    v_cost    NUMERIC := 0;
+BEGIN
+    RAISE NOTICE '=== Step 1: preview with fn_calc_raise_pct ===';
+    FOREACH v_emp_id IN ARRAY v_sample LOOP
+        BEGIN
+            v_pct := fn_calc_raise_pct(v_emp_id);
+            RAISE NOTICE 'Employee %: raise %', v_emp_id, v_pct || '%';
+        EXCEPTION
+            WHEN no_data_found THEN
+                RAISE NOTICE 'Employee %: no raise - %', v_emp_id, SQLERRM;
+        END;
+    END LOOP;
+
+    RAISE NOTICE '=== Step 2: CALL pr_apply_annual_raises (whole hospital) ===';
+    CALL pr_apply_annual_raises(NULL, CURRENT_DATE, v_raised, v_skipped, v_cost);
+
+    IF v_raised = 0 THEN
+        RAISE NOTICE 'No raises were given in this run';
+    ELSE
+        RAISE NOTICE 'Done: % employees raised, % skipped, yearly cost %, average % per employee',
+                     v_raised, v_skipped, v_cost, ROUND(v_cost / v_raised, 2);
+    END IF;
+
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE NOTICE 'Main program 2 failed: % [%]', SQLERRM, SQLSTATE;
+        RAISE;   -- undo everything
+END;
+$$;
+
+
+-- ---------------------------------------------------------------------
+-- AFTER
+-- ---------------------------------------------------------------------
+SELECT (SELECT COUNT(*) FROM salary_audit)                                 AS audit_rows,
+       (SELECT COUNT(*) FROM contract WHERE last_raise_on IS NOT NULL)     AS raised_contracts,
+       (SELECT SUM(salary) FROM contract WHERE end_date IS NULL)           AS monthly_payroll,
+       (SELECT SUM(budget) FROM department)                                AS total_budget;
+
+SELECT c.employee_id, e.full_name, c.contract_id, c.salary, c.last_raise_on
+FROM contract c
+JOIN employee e ON e.employee_id = c.employee_id
+WHERE c.end_date IS NULL
+  AND c.employee_id IN (1, 4, 14, 33, 5001, 5002)
+ORDER BY c.employee_id;
+
+-- the audit rows written by the trigger for the same employees
+SELECT audit_id, contract_id, employee_id, old_salary, new_salary, change_pct, changed_at, changed_by
+FROM salary_audit
+WHERE employee_id IN (1, 4, 14, 33, 5001, 5002)
+ORDER BY employee_id;
+```
+
+**הוכחה:** לפני ההרצה – 0 שורות Audit, השכר המקורי ו-`last_raise_on` ריק. אחרי ההרצה – 1,014 שורות Audit, 1,014 חוזים עם `last_raise_on`, סך המשכורות החודשי עלה מ-14,094,543.13 ל-14,540,718.48, וסך התקציבים ירד בעלות השנתית (5,354,104.20). אחוזי ההעלאה בטבלת ה-Audit זהים לתצוגה המקדימה של הפונקציה:
+
+![Main 2](DBProject_345470181_329240709_328300504/step%204/images/03_Main2_AnnualRaises.png)
+
+## D12. Backup 4
+
+`step 4/backup4.sql` – גיבוי `pg_dump` (SQL) של מסד ה-HR אחרי כל שלב ד׳: השינויים מ-`AlterTable.sql`, כל התוכניות והטריגרים, והנתונים אחרי שתי התוכניות הראשיות. כמו בשלב ג׳, סיסמת `lab_reader` ב-`USER MAPPING` הוחלפה בטקסט `REPLACE_WITH_LAB_READER_PASSWORD`.
+
+**נבדק:** הגיבוי שוחזר למסד ריק בלי שגיאות. אחרי עדכון הסיסמה במסד המשוחזר: 1,014 שורות ב-`salary_audit`, 20,500 חוזים, 751 עובדים במשרה מלאה ו-749 במשרה חלקית, כל 7 התוכניות ו-3 הטריגרים קיימים, ו-`fn_calc_raise_pct` רצה (ומחזירה 0% – העובד כבר קיבל העלאה השנה).
+
+## D13. Running Stage D
+
+קודם מקימים את המסד המשולב כמו בשלב ג׳ ([C12](#c12-running-stage-c)): שני השרתים, שחזור מסד המעבדה, המשתמש `lab_reader`, ומסד ה-HR מ-`backup3.sql`. אחר כך, מתוך התיקייה `step 4`:
+
+```bash
+for f in AlterTable Helper_ShiftMinutes Function_CalcRaisePct Function_LabStaffingReport \
+         Procedure_OnboardLabTechnicians Procedure_ApplyAnnualRaises \
+         Trigger_ContractSalaryGuard Trigger_EmployeeShiftCheck \
+         Main1_LabOnboarding Main2_AnnualRaises Tests; do
+  docker exec -i stage3_hr_db psql -U hr_admin -d hospital_hr < "$f.sql"
+done
+```
+
+**או** משחזרים את המצב הסופי ישירות מ-`backup4.sql`, במקום `backup3.sql`, ומעדכנים את הסיסמה:
+
+```bash
+docker cp backup4.sql stage3_hr_db:/tmp/
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/backup4.sql
+docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -c "ALTER USER MAPPING FOR CURRENT_USER SERVER lab_server OPTIONS (SET password 'YOUR_LAB_READER_PASSWORD')"
+```
+
+ב-pgAdmin, כדי לקרוא את ה-`REFCURSOR` צריך טרנזקציה פתוחה:
+
+```sql
+BEGIN;
+SELECT fn_lab_staffing_report('Hematology', 'workload');
+FETCH 10 FROM lab_staff_cur;
+COMMIT;
+```
+
+## D14. Files and notes
+
+| File | Purpose |
+|-|-|
+| `AlterTable.sql` | כל השינויים במסד בשלב ד׳ (Sequence, 2 עמודות, אילוץ, טבלת `salary_audit`) |
+| `Function_CalcRaisePct.sql` | פונקציה 1 – אחוז ההעלאה |
+| `Function_LabStaffingReport.sql` | פונקציה 2 – דוח איוש המעבדה (`REFCURSOR`) |
+| `Procedure_OnboardLabTechnicians.sql` | פרוצדורה 1 – קליטת טכנאי המעבדה |
+| `Procedure_ApplyAnnualRaises.sql` | פרוצדורה 2 – ההעלאות השנתיות |
+| `Trigger_ContractSalaryGuard.sql` | טריגר 1 (`UPDATE`) – כללי שכר וסיום חוזה + Audit |
+| `Trigger_EmployeeShiftCheck.sql` | טריגר 2 (`INSERT`/`UPDATE`) – כללי שיבוץ למשמרות |
+| `Helper_ShiftMinutes.sql` | פונקציית עזר – אורך משמרת |
+| `Main1_LabOnboarding.sql` | תוכנית ראשית 1 |
+| `Main2_AnnualRaises.sql` | תוכנית ראשית 2 |
+| `Tests.sql` | בדיקות T1–T9: הטריגרים, החריגות וההסתעפויות (כל אחת ב-`ROLLBACK`) |
+| `backup4.sql` | גיבוי מעודכן של מסד ה-HR (בלי סיסמה) |
+| `images/` | צילומי ההרצות שמופיעים בדוח |
+| `outputs/` | הפלט המלא (טקסט) של כל הרצה |
+
+**הערות:**
+- **שעון השרת:** השרת רץ ב-UTC. לכן `changed_at` ב-`salary_audit` מוקדם בשעתיים משעון ישראל.
+- **מספור:** כל בדיקה ב-`Tests.sql` מסתיימת ב-`ROLLBACK`, אבל מספרי Sequence/Identity שנלקחו בתוכה לא חוזרים (כך PostgreSQL עובד). לכן ב-T1 שורת ה-Audit החדשה מקבלת מספר גבוה מ-1,014.
+- **השפעה על שאילתות שלב ב׳:** אחרי הקליטה לטכנאים יש סוג משרה וחוזה, ולכן התוצאות של שאילתות שמבוססות על השכר הנוכחי (Q3, Q8) ועל סוג המשרה (Q5) משתנות. ב-Q7 הם לא מופיעים, כי החוזים שלהם פתוחים.
+- **כלל העומס:** נתוני המעבדה אחידים מאוד (38–44 הזמנות לכל טכנאי), ולכן אף טכנאי לא הגיע לדרגה של 16 שעות שבועיות. הענף קיים בקוד ומתועד.

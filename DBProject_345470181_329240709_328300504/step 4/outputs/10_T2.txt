@@ -1,0 +1,31 @@
+-- @@ T2 Trigger 1 - rejected changes of a contract
+BEGIN;
+BEGIN
+-- a raise of 30% (above the 20% limit)
+SAVEPOINT s;
+SAVEPOINT
+UPDATE contract SET salary = ROUND(salary * 1.30, 2) WHERE contract_id = 50;
+ERROR:  Contract 50: a raise of 30.00% is above the 20% limit and needs a manual approval
+CONTEXT:  PL/pgSQL function trg_fn_contract_salary_guard() line 22 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- a salary cut
+UPDATE contract SET salary = salary - 1000 WHERE contract_id = 50;
+ERROR:  Contract 50: the salary cannot be reduced (21147.62 -> 20147.62)
+CONTEXT:  PL/pgSQL function trg_fn_contract_salary_guard() line 14 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- a new salary for a contract that already ended (contract 49 ended on 2026-11-01)
+UPDATE contract SET salary = salary + 100 WHERE contract_id = 49;
+ERROR:  Contract 49 ended on 2026-11-01: the salary of a closed contract cannot be changed
+CONTEXT:  PL/pgSQL function trg_fn_contract_salary_guard() line 10 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- a new end date for a contract that already ended
+UPDATE contract SET end_date = '2026-12-31' WHERE contract_id = 49;
+ERROR:  Contract 49 already ended on 2026-11-01: its end date cannot be changed
+CONTEXT:  PL/pgSQL function trg_fn_contract_salary_guard() line 40 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+ROLLBACK;
+ROLLBACK

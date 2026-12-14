@@ -1,0 +1,4 @@
+CREATE FUNCTION
+DROP TRIGGER
+NOTICE:  trigger "trg_employee_shift_check" for relation "employee_shift" does not exist, skipping
+CREATE TRIGGER

@@ -1,0 +1,38 @@
+ technicians | not_onboarded | fulltime | parttime | contracts | lab_budget 
+-------------+---------------+----------+----------+-----------+------------
+         500 |           500 |        0 |        0 |         0 |       0.00
+(1 row)
+
+NOTICE:  === Step 1: CALL pr_onboard_lab_technicians ===
+NOTICE:  Onboarded: 251 full-time, 249 part-time; skipped 0, failed 0
+NOTICE:  Laboratory budget raised by 80663060.94 (1 department row updated)
+NOTICE:  Result: 251 full-time + 249 part-time = 500 technicians onboarded
+NOTICE:  === Step 2: fn_lab_staffing_report('Hematology', 'workload') ===
+NOTICE:  Full-time technicians: 34
+NOTICE:  Part-time technicians: 59
+NOTICE:  1. Yael Rosen (emp 5454) | Full-time 40 h | salary 14383.64 | orders 44 (open 30) | tests 88 | index 1.096
+NOTICE:  2. Eyal Levi (emp 5476) | Full-time 40 h | salary 14383.64 | orders 44 (open 29) | tests 88 | index 1.096
+NOTICE:  3. Uri Cohen (emp 5169) | Full-time 40 h | salary 14383.64 | orders 43 (open 29) | tests 86 | index 1.072
+NOTICE:  4. Lior Goldstein (emp 5261) | Full-time 40 h | salary 14383.64 | orders 43 (open 27) | tests 86 | index 1.072
+NOTICE:  5. Yuval Rosen (emp 5141) | Full-time 40 h | salary 14383.64 | orders 43 (open 27) | tests 86 | index 1.072
+NOTICE:  6. Lior Levi (emp 5439) | Full-time 40 h | salary 14383.64 | orders 42 (open 30) | tests 84 | index 1.047
+NOTICE:  7. Itay Cohen (emp 5012) | Full-time 40 h | salary 14383.64 | orders 42 (open 29) | tests 84 | index 1.047
+NOTICE:  8. Yuval Goldstein (emp 5371) | Full-time 40 h | salary 14383.64 | orders 42 (open 29) | tests 84 | index 1.047
+NOTICE:  9. Daniel Barak (emp 5367) | Full-time 40 h | salary 14383.64 | orders 42 (open 29) | tests 84 | index 1.047
+NOTICE:  10. Michael Friedman (emp 5322) | Full-time 40 h | salary 14383.64 | orders 42 (open 29) | tests 84 | index 1.047
+DO
+ technicians | not_onboarded | fulltime | parttime | contracts | lab_budget  
+-------------+---------------+----------+----------+-----------+-------------
+         500 |             0 |      251 |      249 |       500 | 80663060.94
+(1 row)
+
+ employee_id |      full_name      | onboarded_on |   type    | annual_leave_days | pension_plan | hourly_rate | max_weekly_hours | contract_id | start_date |  salary  
+-------------+---------------------+--------------+-----------+-------------------+--------------+-------------+------------------+-------------+------------+----------
+        5001 | Sample Technician A | 2026-12-14   | Part-time |                   |              |       77.62 |               32 |       20001 | 2025-01-13 | 10755.03
+        5002 | Sample Technician B | 2026-12-14   | Full-time |                19 | Migdal       |             |                  |       20002 | 2025-01-03 | 14383.64
+        5003 | Sample Technician C | 2026-12-14   | Full-time |                19 | Migdal       |             |                  |       20003 | 2025-01-05 | 14383.64
+        5004 | Sample Technician D | 2026-12-14   | Full-time |                19 | Migdal       |             |                  |       20004 | 2025-01-08 | 14383.64
+        5005 | Sample Technician E | 2026-12-14   | Full-time |                19 | Migdal       |             |                  |       20005 | 2025-01-03 | 14383.64
+        5006 | Sample Technician F | 2026-12-14   | Part-time |                   |              |       77.62 |               32 |       20006 | 2025-01-12 | 10755.03
+(6 rows)
+

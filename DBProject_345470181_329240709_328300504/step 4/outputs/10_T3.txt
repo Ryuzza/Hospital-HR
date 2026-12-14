@@ -1,0 +1,23 @@
+-- @@ T3 Trigger 1 - a contract cannot end before the employee's last shift
+BEGIN;
+BEGIN
+INSERT INTO employee_shift (work_date, shift_id, employee_id) VALUES ('2026-12-15', 125, 5002);
+INSERT 0 1
+SAVEPOINT s;
+SAVEPOINT
+UPDATE contract SET end_date = '2026-12-01' WHERE employee_id = 5002 AND end_date IS NULL;
+ERROR:  Contract 20002 cannot end on 2026-12-01: the employee has a shift on 2026-12-15
+CONTEXT:  PL/pgSQL function trg_fn_contract_salary_guard() line 52 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- ending it after the last shift is fine
+UPDATE contract SET end_date = '2026-12-31' WHERE employee_id = 5002 AND end_date IS NULL;
+UPDATE 1
+SELECT contract_id, employee_id, start_date, end_date FROM contract WHERE employee_id = 5002;
+ contract_id | employee_id | start_date |  end_date  
+-------------+-------------+------------+------------
+       20002 |        5002 | 2025-01-03 | 2026-12-31
+(1 row)
+
+ROLLBACK;
+ROLLBACK

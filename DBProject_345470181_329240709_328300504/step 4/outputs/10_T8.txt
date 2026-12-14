@@ -1,0 +1,42 @@
+-- @@ T8 Procedure 2 - errors and branches
+BEGIN;
+BEGIN
+SAVEPOINT s;
+SAVEPOINT
+-- a department that does not exist
+CALL pr_apply_annual_raises(999999);
+ERROR:  Department 999999 does not exist
+CONTEXT:  PL/pgSQL function pr_apply_annual_raises(integer,date,integer,integer,numeric) line 28 at RAISE
+ROLLBACK TO SAVEPOINT s;
+ROLLBACK
+-- run again: everyone was already raised in the last 12 months
+CALL pr_apply_annual_raises(347);
+NOTICE:  Annual raises for department 347 (Department 347), as of 2026-12-14
+NOTICE:  Raised: 0, total yearly cost: 0
+NOTICE:  Skipped: 3 (no raise due: 3, not enough budget: 0, errors: 0)
+ p_raised | p_skipped | p_total_cost 
+----------+-----------+--------------
+        0 |         3 |            0
+(1 row)
+
+-- not enough budget: department 347 gets a budget of 10 and its raises are "undone"
+UPDATE department SET budget = 10 WHERE department_id = 347;
+UPDATE 1
+UPDATE contract SET last_raise_on = NULL
+WHERE end_date IS NULL
+  AND employee_id IN (SELECT employee_id FROM employee WHERE department_id = 347);
+UPDATE 3
+CALL pr_apply_annual_raises(347);
+NOTICE:  Annual raises for department 347 (Department 347), as of 2026-12-14
+NOTICE:  Employee 1 (Reinhold Jayne): raise of 4.04% costs 8363.76 a year, department budget is only 10.00 - skipped
+NOTICE:  Employee 833 (Charley Graveson): raise of 2.44% costs 2404.44 a year, department budget is only 10.00 - skipped
+NOTICE:  Employee 952 (Jeffry Busby): raise of 2.44% costs 4416.48 a year, department budget is only 10.00 - skipped
+NOTICE:  Raised: 0, total yearly cost: 0
+NOTICE:  Skipped: 3 (no raise due: 0, not enough budget: 3, errors: 0)
+ p_raised | p_skipped | p_total_cost 
+----------+-----------+--------------
+        0 |         3 |            0
+(1 row)
+
+ROLLBACK;
+ROLLBACK

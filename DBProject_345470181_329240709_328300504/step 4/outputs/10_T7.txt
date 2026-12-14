@@ -1,0 +1,23 @@
+-- @@ T7 Function 2 - the REF CURSOR used directly from SQL
+BEGIN;
+BEGIN
+SELECT fn_lab_staffing_report(NULL, 'salary', 'top_paid');
+NOTICE:  Full-time technicians: 251
+NOTICE:  Part-time technicians: 249
+ fn_lab_staffing_report 
+------------------------
+ top_paid
+(1 row)
+
+FETCH 5 FROM top_paid;
+ employee_id |      full_name      |  specialty   | employment_type | weekly_hours | current_salary | total_orders | open_orders | tests_in_orders | workload_index 
+-------------+---------------------+--------------+-----------------+--------------+----------------+--------------+-------------+-----------------+----------------
+        5374 | Shahar Shapira      | Microbiology | Full-time       |           40 |       14743.23 |           41 |          27 |              82 |          1.025
+        5096 | Dafna Friedman      | Biochemistry | Full-time       |           40 |       14743.23 |           41 |          28 |              82 |          1.022
+        5316 | Tamar Yitzhak       | Biochemistry | Full-time       |           40 |       14743.23 |           42 |          27 |              84 |          1.047
+        5127 | Tamar Goldstein     | Biochemistry | Full-time       |           40 |       14743.23 |           41 |          27 |              82 |          1.022
+        5002 | Sample Technician B | Biochemistry | Full-time       |           40 |       14743.23 |           42 |          28 |              84 |          1.047
+(5 rows)
+
+COMMIT;
+COMMIT

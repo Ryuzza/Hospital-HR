@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+{% block title %}Delete from {{ t.title }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('table_list', slug=t.slug) }}">{{ t.title }}</a> / Delete{% endblock %}
+{% block heading %}{{ icon('trash') }} Delete from “{{ t.title }}”{% endblock %}
+{% block content %}
+{% if t.key_fields|length > 0 %}
+  {{ m.key_form(t, key, kopts, url_for('table_delete', slug=t.slug), 'Find the record') }}
+{% endif %}
+
+{% if error %}<div class="flash error">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+{% if shown %}
+<form class="card danger-card" method="post">
+  <div class="card-head">
+    <h2>{{ icon('alert') }} Delete this record?</h2>
+    <p class="muted">This cannot be undone. If other records still use this one, the database will refuse and explain why.</p>
+  </div>
+  <dl class="details">
+    {% for c, v in shown %}{% set b = badge(v, c) %}
+      <dt>{{ c }}</dt><dd>{% if b %}<span class="badge {{ b }}">{{ fmt(v) }}</span>{% else %}{{ fmt(v, c) }}{% endif %}</dd>
+    {% endfor %}
+  </dl>
+  {% for k in t.key %}<input type="hidden" name="k_{{ k }}" value="{{ key[k] }}">{% endfor %}
+  <div class="actions">
+    <button class="btn danger" type="submit">{{ icon('trash') }}Yes, delete it</button>
+    <a class="btn secondary" href="{{ url_for('table_list', slug=t.slug) }}">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

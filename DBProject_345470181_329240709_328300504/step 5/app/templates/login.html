@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · Hospital HR</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-page">
+  <section class="login-hero">
+    <div class="brand big"><span class="brand-mark">{{ icon('activity') }}</span>
+      <span><b>Hospital HR</b><small>Human resources · Laboratory</small></span></div>
+    <h1>One place for the people<br>who keep the hospital running.</h1>
+    <p>Employees, contracts, certifications and shifts – together with the laboratory system,
+       read live through the integration of Stage C.</p>
+    <ul class="hero-points">
+      <li>{{ icon('users') }} Add, find, update and delete the data of every table</li>
+      <li>{{ icon('chart') }} Run the queries of Stage B and the views of Stage C</li>
+      <li>{{ icon('zap') }} Run the functions and procedures of Stage D</li>
+    </ul>
+    <div class="hero-foot">Database project · Stage E · David Uzan, Ariel Yazdi, Daniel Frank</div>
+  </section>
+
+  <section class="login-panel">
+    <form class="card login-card" method="post">
+      <h2>Log in</h2>
+      <p class="muted">Use your PostgreSQL user of the HR database.</p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ icon('info') }}<span>{{ msg }}</span></div>{% endfor %}
+      {% endwith %}
+      {% if error %}<div class="flash error">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+      <label class="fld"><span>User name</span>
+        <input name="user" value="{{ form.user }}" required autocomplete="username"></label>
+      <label class="fld"><span>Password</span>
+        <input name="password" type="password" required autocomplete="current-password" autofocus></label>
+      <details class="server">
+        <summary>{{ icon('database', 'icon tiny') }} Server: {{ form.host }}:{{ form.port }} / {{ form.dbname }}</summary>
+        <div class="grid three">
+          <label class="fld"><span>Host</span><input name="host" value="{{ form.host }}" required></label>
+          <label class="fld"><span>Port</span><input name="port" value="{{ form.port }}" required></label>
+          <label class="fld"><span>Database</span><input name="dbname" value="{{ form.dbname }}" required></label>
+        </div>
+      </details>
+      <button class="btn wide" type="submit">{{ icon('lock') }}Log in</button>
+    </form>
+  </section>
+</body>
+</html>

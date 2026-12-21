@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}{{ e[1] }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('table_list', slug='employee') }}">Employees</a> / Profile{% endblock %}
+{% block heading %}{{ icon('user') }} {{ e[1] }}{% endblock %}
+{% block content %}
+<section class="card profile-head">
+  <div class="avatar">{{ e[1].split()|map('first')|join('')|upper }}</div>
+  <div class="profile-main">
+    <h2>{{ e[1] }} <span class="badge {{ badge(e[12], 'Employment') }}">{{ e[12] }}</span>
+      {% if link %}<span class="badge violet">Lab technician</span>{% endif %}</h2>
+    <p class="muted">{{ e[6] }} (grade {{ e[7] }}) · {{ e[4] }} ({{ e[5]|lower }} department)</p>
+    <p class="muted">{{ e[2] }} · hired {{ fmt(e[3]) }}</p>
+  </div>
+  <div class="profile-actions">
+    <a class="btn secondary" href="{{ url_for('table_edit', slug='employee', k_employee_id=e[0]) }}">{{ icon('edit') }}Edit</a>
+    <a class="btn secondary" href="{{ url_for('table_new', slug='contract', employee_id=e[0]) }}">{{ icon('file') }}New contract</a>
+    <a class="btn secondary" href="{{ url_for('table_new', slug='employee_certification', employee_id=e[0]) }}">{{ icon('award') }}Add certification</a>
+    <a class="btn secondary" href="{{ url_for('table_new', slug='employee_shift', employee_id=e[0]) }}">{{ icon('calendar') }}Schedule a shift</a>
+  </div>
+</section>
+
+<div class="kpis small">
+  <div class="kpi"><span class="kpi-icon teal">{{ icon('file') }}</span><span>
+    <b>{% set cur = contracts|selectattr(5, 'equalto', 'Active')|list %}{{ fmt(cur[0][3]) if cur else '—' }}</b><small>Current monthly salary</small></span></div>
+  <div class="kpi"><span class="kpi-icon amber">{{ icon('zap') }}</span><span>
+    <b>{{ (fmt(raise_pct) ~ '%') if raise_pct is not none else '—' }}</b><small>Raise due now (fn_calc_raise_pct)</small></span></div>
+  {% if e[12] == 'Full-time' %}
+  <div class="kpi"><span class="kpi-icon blue">{{ icon('sun') }}</span><span><b>{{ e[8] }}</b><small>Annual leave days · {{ e[9] }}</small></span></div>
+  {% elif e[12] == 'Part-time' %}
+  <div class="kpi"><span class="kpi-icon violet">{{ icon('clock') }}</span><span><b>{{ fmt(e[10]) }} / h</b><small>Up to {{ e[11] }} hours a week</small></span></div>
+  {% endif %}
+  <div class="kpi"><span class="kpi-icon slate">{{ icon('calendar') }}</span><span><b>{{ fmt(shifts_total) }}</b><small>Shifts worked</small></span></div>
+</div>
+
+{% if link %}
+<section class="card lab-card">
+  <div class="card-head"><h2>{{ icon('flask') }} In the lab system <span class="badge grey">read live through postgres_fdw</span></h2></div>
+  {% if lab %}
+  <div class="lab-stats">
+    <div><small>Specialty</small><b>{{ lab[0] }}</b></div>
+    <div><small>Orders</small><b>{{ fmt(lab[1]) }}</b></div>
+    <div><small>Completed</small><b>{{ fmt(lab[2]) }}</b></div>
+    <div><small>Open</small><b>{{ fmt(lab[3]) }}</b></div>
+    <div><small>Urgent</small><b>{{ fmt(lab[4]) }}</b></div>
+    <div><small>Tests</small><b>{{ fmt(lab[5]) }}</b></div>
+    <div><small>Last order</small><b>{{ fmt(lab[6]) }}</b></div>
+    <div><small>Linked / onboarded</small><b>{{ fmt(link[0]) }} / {{ fmt(link[1]) }}</b></div>
+  </div>
+  {% else %}<p class="muted">The lab database cannot be reached right now.</p>{% endif %}
+</section>
+{% endif %}
+
+<div class="cols">
+  <section class="card">
+    <div class="card-head"><h2>{{ icon('file') }} Contracts</h2></div>
+    <table class="data compact"><thead><tr><th>From</th><th>To</th><th>Status</th><th class="num">Salary</th><th>Last raise</th><th></th></tr></thead><tbody>
+    {% for cid, s, en, sal, lr, st in contracts %}
+      <tr><td>{{ fmt(s) }}</td><td>{{ fmt(en) if en else 'open' }}</td><td><span class="badge {{ badge(st, 'Status') }}">{{ st }}</span></td>
+        <td class="num">{{ fmt(sal) }}</td><td>{{ fmt(lr) }}</td>
+        <td class="act-col"><a class="icon-btn" href="{{ url_for('table_edit', slug='contract', k_contract_id=cid) }}">{{ icon('edit') }}</a></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">No contracts.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>{{ icon('award') }} Certifications</h2></div>
+    <table class="data compact"><thead><tr><th>Certification</th><th>Issued</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for name, body, iss, exp, st, cid in certs %}
+      <tr><td>{{ name }}<br><small class="muted">{{ body }}</small></td><td>{{ fmt(iss) }}</td><td>{{ fmt(exp) }}</td>
+        <td><span class="badge {{ badge(st, 'Status') }}">{{ st }}</span></td>
+        <td class="act-col"><a class="icon-btn" href="{{ url_for('table_edit', slug='employee_certification', k_employee_id=e[0], k_certification_id=cid) }}">{{ icon('edit') }}</a></td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No certifications.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+</div>
+
+<div class="cols">
+  <section class="card">
+    <div class="card-head"><h2>{{ icon('calendar') }} Latest shifts</h2></div>
+    <table class="data compact"><thead><tr><th>Date</th><th>Shift</th><th>Hours</th></tr></thead><tbody>
+    {% for d, name, hours, sid in shifts %}<tr><td>{{ fmt(d) }}</td><td>{{ name }}</td><td>{{ hours }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">No shifts.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>{{ icon('shield') }} Salary audit</h2></div>
+    <table class="data compact"><thead><tr><th>When</th><th class="num">Old</th><th class="num">New</th><th class="num">Change</th><th>By</th></tr></thead><tbody>
+    {% for when, old, new, pct, by in audit %}<tr><td>{{ fmt(when) }}</td><td class="num">{{ fmt(old) }}</td><td class="num">{{ fmt(new) }}</td>
+      <td class="num">{{ fmt(pct) }}%</td><td>{{ by }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No salary changes.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+</div>
+{% endblock %}

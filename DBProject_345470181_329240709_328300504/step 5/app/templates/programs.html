@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+{% block title %}Procedures & functions{% endblock %}
+{% block heading %}{{ icon('zap') }} Procedures &amp; functions (Stage D){% endblock %}
+{% block content %}
+<p class="lead">The PL/pgSQL programs of Stage D, run on the integrated database. The procedures change data, so by default
+  they run as a <b>test</b> and are rolled back at the end – choose “Run and save” to keep the changes.</p>
+
+{% if error %}<div class="flash error">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+{% if result %}
+<section class="card result-card {{ 'saved' if result.mode == 'commit' and result.program.kind == 'procedure' else 'test' }}" id="result">
+  <div class="card-head">
+    <h2>{{ icon('ok') }} Result of <code>{{ result.program.name }}</code></h2>
+    <span class="muted">{{ '%.0f'|format(result.ms) }} ms
+      {% if result.program.kind == 'procedure' %} · {{ 'saved (COMMIT)' if result.mode == 'commit' else 'test run – rolled back' }}{% endif %}</span>
+  </div>
+
+  {% if active == 'raise_pct' %}
+    <div class="lab-stats">
+      <div><small>Employee</small><b>{{ result.name }}</b></div>
+      <div><small>Department · position</small><b>{{ result.department }} · {{ result.position }}</b></div>
+      <div><small>As of</small><b>{{ result.as_of }}</b></div>
+      <div class="hl"><small>Raise</small><b>{{ fmt(result.pct) }}%</b></div>
+      <div><small>Current salary</small><b>{{ fmt(result.salary) }}</b></div>
+      <div><small>Salary after the raise</small><b>{{ fmt(result.new_salary) }}</b></div>
+    </div>
+  {% elif active == 'staffing' %}
+    <p class="muted">{{ result.specialty }}, sorted by {{ result.order_by }} – {{ result.rows|length }} rows read from the cursor with <code>FETCH ALL</code>.</p>
+    {{ m.result_table(result.cols, result.rows) }}
+  {% else %}
+    <h3 class="mini">Output parameters (INOUT)</h3>
+    <div class="lab-stats">
+      {% for name, v in result.outputs %}<div class="hl"><small>{{ name }}</small><b>{{ fmt(v) }}</b></div>{% endfor %}
+      {% if active == 'raises' %}<div><small>Scope</small><b>{{ result.department }}</b></div><div><small>As of</small><b>{{ result.as_of }}</b></div>{% endif %}
+    </div>
+    {% if active == 'onboard' %}
+      <h3 class="mini">What changed in the tables</h3>
+      <div class="lab-stats">{% for name, v in result.changes %}<div><small>{{ name }}</small><b>{{ fmt(v) }}</b></div>{% endfor %}</div>
+    {% else %}
+      <h3 class="mini">Salary changes written to <code>salary_audit</code> by the trigger ({{ fmt(result.new_audit) }})</h3>
+      {{ m.result_table(result.cols, result.rows, 'No salary was changed.') }}
+    {% endif %}
+  {% endif %}
+
+  {% if result.notices %}
+    <details class="sql" {% if result.notices|length <= 8 %}open{% endif %}>
+      <summary>{{ icon('info') }} Messages from the program (RAISE NOTICE) – {{ result.notices|length }}</summary>
+      <ul class="notices">{% for n in result.notices %}<li>{{ n }}</li>{% endfor %}</ul>
+    </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% macro mode_choice(pid) %}
+  <div class="modes">
+    <label class="radio"><input type="radio" name="mode" value="test" {% if not (active == pid and form.get('mode') == 'commit') %}checked{% endif %}>
+      <span><b>Test run</b><small>roll back at the end</small></span></label>
+    <label class="radio"><input type="radio" name="mode" value="commit" {% if active == pid and form.get('mode') == 'commit' %}checked{% endif %}>
+      <span><b>Run and save</b><small>commit the changes</small></span></label>
+  </div>
+{% endmacro %}
+
+<div class="pgrid">
+  {% for p in programs %}
+  <form class="card program {{ 'active' if active == p.id else '' }}" method="post" action="{{ url_for('run_program', pid=p.id) }}#result">
+    <div class="card-head">
+      <h2><span class="kind {{ p.kind }}">{{ p.kind }}</span> {{ p.title }}</h2>
+    </div>
+    <code class="sig">{{ p.signature }}</code>
+    <p class="he" dir="rtl">{{ p.he }}</p>
+    <div class="grid">
+    {% if p.id == 'raise_pct' %}
+      <label class="fld wide"><span>Employee</span>
+        <select name="employee_id" data-search required>
+          <option value="">— choose —</option>
+          {% for v, l in employees %}<option value="{{ v }}" {% if v|string == form.get('employee_id') %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></label>
+      <label class="fld"><span>As of date</span><input type="date" name="as_of" value="{{ form.get('as_of') or today }}"></label>
+    {% elif p.id == 'staffing' %}
+      <label class="fld"><span>Specialty</span>
+        <select name="specialty"><option value="">All specialties</option>
+          {% for v, l in specialties %}<option value="{{ v }}" {% if v == form.get('specialty') %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></label>
+      <label class="fld"><span>Sort by</span>
+        <select name="order_by">{% for o in ['workload', 'salary', 'name'] %}<option {% if o == form.get('order_by') %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></label>
+    {% elif p.id == 'onboard' %}
+      <label class="fld"><span>Effective date</span><input type="date" name="effective" value="{{ form.get('effective') or today }}"></label>
+    {% elif p.id == 'raises' %}
+      <label class="fld wide"><span>Department</span>
+        <select name="department_id" data-search>
+          <option value="">Whole hospital</option>
+          {% set chosen = form.get('department_id') if form.get('department_id') is not none else lab_dept|string %}
+          {% for v, l in departments %}<option value="{{ v }}" {% if v|string == chosen %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></label>
+      <label class="fld"><span>As of date</span><input type="date" name="as_of" value="{{ form.get('as_of') or today }}"></label>
+    {% endif %}
+    </div>
+    {% if p.kind == 'procedure' %}{{ mode_choice(p.id) }}{% endif %}
+    <div class="actions"><button class="btn" type="submit">{{ icon('play') }}Run {{ p.name }}</button></div>
+  </form>
+  {% endfor %}
+</div>
+{% endblock %}

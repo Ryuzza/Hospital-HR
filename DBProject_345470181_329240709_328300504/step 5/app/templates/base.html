@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Hospital HR{% endblock %} · Hospital HR</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('home') }}">
+      <span class="brand-mark">{{ icon('activity') }}</span>
+      <span><b>Hospital HR</b><small>Human resources · Lab</small></span>
+    </a>
+    <nav>
+      <a class="nav-link {% if request.endpoint == 'home' %}active{% endif %}" href="{{ url_for('home') }}">{{ icon('home') }}Home</a>
+      <a class="nav-link {% if request.endpoint in ('queries', 'run_query') %}active{% endif %}" href="{{ url_for('queries') }}">{{ icon('chart') }}Queries</a>
+      <a class="nav-link {% if request.endpoint in ('programs', 'run_program') %}active{% endif %}" href="{{ url_for('programs') }}">{{ icon('zap') }}Procedures &amp; functions</a>
+      {% for group, tables in nav %}
+        <div class="nav-group">{{ group }}</div>
+        {% for t in tables %}
+          <a class="nav-link {% if request.view_args and request.view_args.get('slug') == t.slug %}active{% endif %}"
+             href="{{ url_for('table_list', slug=t.slug) }}">{{ icon(t.icon) }}{{ t.title }}
+             {% if t.readonly %}<span class="lock" title="Read only">{{ icon('lock', 'icon tiny') }}</span>{% endif %}</a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="crumbs">{% block crumbs %}<a href="{{ url_for('home') }}">Home</a>{% endblock %}</div>
+        <h1>{% block heading %}{% endblock %}</h1>
+      </div>
+      {% if login %}
+      <div class="who">
+        <span class="chip">{{ icon('database', 'icon tiny') }}{{ login.user }} @ {{ login.dbname }}
+          <small>{{ login.host }}:{{ login.port }}</small></span>
+        <a class="btn ghost" href="{{ url_for('logout') }}">{{ icon('logout') }}Log out</a>
+      </div>
+      {% endif %}
+    </header>
+
+    <div class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flashes">
+          {% for cat, msg in messages %}
+            <div class="flash {{ cat }}">
+              {% if cat == 'success' %}{{ icon('ok') }}{% elif cat == 'error' %}{{ icon('alert') }}
+              {% elif cat == 'effect' %}{{ icon('zap') }}{% else %}{{ icon('info') }}{% endif %}
+              <span>{% if cat == 'notice' %}<b>Database:</b> {% endif %}{{ msg }}</span>
+            </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

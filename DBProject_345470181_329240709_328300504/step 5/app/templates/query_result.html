@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+{% block title %}{{ q.id }} – {{ q.title }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('queries') }}">Queries</a> / {{ q.id }}{% endblock %}
+{% block heading %}<span class="qid {{ 'dml' if q.kind == 'dml' else '' }}">{{ q.id }}</span> {{ q.title }}{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="he" dir="rtl">{{ q.he }}</p>
+  <details class="sql" {% if q.kind == 'dml' %}open{% endif %}>
+    <summary>{{ icon('code') }} SQL</summary>
+    <pre>{{ q.sql }}</pre>
+  </details>
+  {% if q.kind == 'dml' %}
+  <form method="post" class="run-form">
+    <label class="radio"><input type="radio" name="mode" value="test" {% if not result or result.mode != 'commit' %}checked{% endif %}>
+      <span><b>Test run</b><small>Run it and roll back – the data does not change</small></span></label>
+    <label class="radio"><input type="radio" name="mode" value="commit" {% if result and result.mode == 'commit' %}checked{% endif %}>
+      <span><b>Run and save</b><small>Commit the changes to the database</small></span></label>
+    <button class="btn" type="submit">{{ icon('play') }}Run {{ q.id }}</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if error %}<div class="flash error">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+{% if result %}
+  {% if q.kind == 'select' %}
+  <section class="card flush">
+    <div class="table-meta">
+      <span><b>{{ fmt(result.total) }}</b> rows · {{ '%.0f'|format(result.ms) }} ms</span>
+      {% if result.total > result.rows|length %}<span class="muted">showing the first {{ fmt(result.rows|length) }}</span>{% endif %}
+      <a class="btn secondary" href="{{ url_for('run_query', qid=q.id) }}">{{ icon('play') }}Run again</a>
+    </div>
+    {{ m.result_table(result.cols, result.rows, 'The query returned no rows.') }}
+  </section>
+  {% else %}
+  <section class="card result-card {{ 'saved' if result.mode == 'commit' else 'test' }}">
+    <div class="card-head"><h2>{{ icon('ok') }} {{ q.id }} {{ 'changed' if result.mode == 'commit' else 'would change' }} {{ fmt(result.rowcount) }} rows</h2></div>
+    <div class="lab-stats">
+      <div><small>Rows {{ 'updated' if q.id.startswith('U') else 'deleted' }}</small><b>{{ fmt(result.rowcount) }}</b></div>
+      <div><small>Time</small><b>{{ '%.0f'|format(result.ms) }} ms</b></div>
+      <div><small>New salary-audit rows (trigger)</small><b>{{ fmt(result.audit_new) }}</b></div>
+      <div><small>Result</small><b>{{ 'Saved (COMMIT)' if result.mode == 'commit' else 'Rolled back' }}</b></div>
+    </div>
+    {% if result.audit_new %}<p class="muted">Every changed salary passed through the Stage D trigger <code>trg_contract_salary_guard</code>, which wrote one row to <code>salary_audit</code>.</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if result.notices %}
+  <section class="card"><div class="card-head"><h2>{{ icon('info') }} Messages from the database ({{ result.notices|length }})</h2></div>
+    <ul class="notices">{% for n in result.notices %}<li>{{ n }}</li>{% endfor %}</ul></section>
+  {% endif %}
+{% endif %}
+{% endblock %}

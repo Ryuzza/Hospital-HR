@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Queries{% endblock %}
+{% block heading %}{{ icon('chart') }} Queries{% endblock %}
+{% block content %}
+<p class="lead">The queries of <b>Stage B</b> run on the integrated database, plus two queries on the <b>Stage C</b> views.
+  SELECT queries run at once. UPDATE and DELETE queries first run as a <b>test</b> (rolled back at the end), unless you choose to save the changes.</p>
+
+{% for stage, title in [('B', 'Stage B – SELECT queries'), ('Bdml', 'Stage B – UPDATE and DELETE queries'), ('C', 'Stage C – queries on the views')] %}
+  <h3 class="group-title">{{ title }}</h3>
+  <div class="qgrid">
+  {% for q in queries if (q.stage == 'B' and q.kind == 'select' and stage == 'B') or (q.stage == 'B' and q.kind == 'dml' and stage == 'Bdml') or (q.stage == 'C' and stage == 'C') %}
+    <a class="qcard" href="{{ url_for('run_query', qid=q.id) }}">
+      <span class="qid {{ 'dml' if q.kind == 'dml' else '' }}">{{ q.id }}</span>
+      <span class="qtext"><b>{{ q.title }}</b><small dir="rtl">{{ q.he }}</small></span>
+      <span class="qrun">{{ icon('play') }}{{ 'Run' if q.kind == 'select' else 'Open' }}</span>
+    </a>
+  {% endfor %}
+  </div>
+{% endfor %}
+{% endblock %}

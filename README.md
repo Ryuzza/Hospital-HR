@@ -1,444 +1,364 @@
-# Hospital HR – Database Project, Stage A
+# Hospital HR – Database Project
 
-|||
+| | |
 |-|-|
-|**Course**|Database Systems (בסיסי נתונים)|
-|**System**|Hospital management system|
-|**Selected unit**|Human Resources (HR)|
-|**Submitted by**|David Uzan – 345470181<br>Ariel Yazdi – 329240709<br>Daniel Frank – 328300504|
-|**Stage**|A – Design, build, data population and backup|
-
-\---
+| **Course** | Database Systems |
+| **System** | Hospital management system |
+| **Selected unit** | Human Resources (HR) |
+| **Submitted by** | David Uzan – 345470181<br>Ariel Yazdi – 329240709<br>Daniel Frank – 328300504 |
 
 ## Table of contents
 
-**Stage reports:**
+| Stage | Sections |
+|-|-|
+| [**A – Design, build, data and backup**](#stage-a--design-build-data-population-and-backup) | [Introduction](#a1-introduction) · [ERD and DSD](#a2-erd-and-dsd) · [Design decisions](#a3-design-decisions) · [Data dictionary](#a4-data-dictionary) · [Why 3NF](#a5-normalization--why-the-schema-is-in-3nf) · [SQL scripts](#a6-sql-scripts) · [Data population](#a7-data-population--3-methods) · [Backup](#a8-backup-and-restore) · [Running](#a9-running-the-project) · [Notes](#a10-notes-and-known-limitations) |
+| [**B – Queries and constraints**](#stage-b--queries-and-constraints) | [Queries in two forms](#b1-select-queries-written-in-two-forms) · [More queries](#b2-additional-select-queries) · [DELETE](#b3-delete-queries) · [UPDATE](#b4-update-queries) · [Rollback and commit](#b5-rollback-and-commit) · [Constraints](#b6-constraints) · [Indexes](#b7-indexes) · [Backup 2](#b8-backup-2) |
+| [**C – Integration and views**](#stage-c--integration-method-b-foreign-tables-and-views) | [Received system](#c1-the-system-we-received) · [Its DSD](#c2-dsd-of-the-received-system) · [Reverse engineering](#c3-reverse-engineering--from-the-dsd-to-the-erd) · [Two ERDs](#c4-the-two-erds) · [Integrated ERD](#c5-integrated-erd-and-design-decisions) · [Integrate.sql](#c6-integratesql--building-the-integrated-database) · [Integrated DSD](#c7-integrated-dsd) · [Checks](#c8-checking-the-data) · [Stage B queries](#c9-stage-b-queries-on-the-integrated-database) · [Views](#c10-views) · [Backup 3](#c11-backup-3) · [Running](#c12-running-stage-c) · [Limitations](#c13-known-limitations) |
+| [**D – Programming (PL/pgSQL)**](#stage-d--programming-plpgsql) | [AlterTable](#d1-changes-to-the-database--altertablesql) · [Overview](#d2-the-programs-and-the-programming-elements) · [Function 1](#d3-function-1--fn_calc_raise_pct) · [Function 2](#d4-function-2--fn_lab_staffing_report-ref-cursor) · [Procedure 1](#d5-procedure-1--pr_onboard_lab_technicians) · [Procedure 2](#d6-procedure-2--pr_apply_annual_raises) · [Trigger 1](#d7-trigger-1--trg_contract_salary_guard-update) · [Trigger 2](#d8-trigger-2--trg_employee_shift_check-insert--update) · [Helper](#d9-helper-function--fn_shift_minutes) · [Main 1](#d10-main-program-1--main1_labonboardingsql) · [Main 2](#d11-main-program-2--main2_annualraisessql) · [Backup 4](#d12-backup-4) · [Running](#d13-running-stage-d) · [Notes](#d14-notes) |
+| [**E – Graphical user interface**](#stage-e--graphical-user-interface) | [Tools](#e1-tools-and-way-of-work) · [Running](#e2-running-the-application) · [Login and home](#e3-login-and-home-screen) · [Tables](#e4-table-screens--names-instead-of-numbers) · [Insert](#e5-insert) · [Update](#e6-update--fill-in-the-key-the-system-loads-the-rest) · [Delete](#e7-delete) · [Triggers](#e8-triggers-and-constraints-in-the-screens) · [Integration](#e9-integration-tables-and-the-lab-system) · [Profile](#e10-employee-profile) · [Queries](#e11-queries-screen-stage-b-stage-c) · [Programs](#e12-procedures-and-functions-screen-stage-d) · [Tests](#e13-tests) |
 
-* [Stage A – Design, build, data population and backup](#hospital-hr--database-project-stage-a) (sections 1–11 below)
-* [Stage B – Queries and constraints](#stage-b--queries-and-constraints)
-* [Stage C – Integration (method B: foreign tables) and views](#stage-c--integration-method-b-foreign-tables-and-views)
-* [Stage D – Programming (PL/pgSQL)](#stage-d--programming-plpgsql)
-* [Stage E – Graphical user interface](#stage-e--graphical-user-interface)
+## Quick links
 
-**Stage A sections:**
+| What | Where |
+|-|-|
+| **ERD** | [HR ERD](DBProject_345470181_329240709_328300504/step%201/ERD.png) ([ERDPlus file](DBProject_345470181_329240709_328300504/step%201/project%20basnat%20HR%20ERD.erdplus)) · [Lab ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.png) · [Integrated ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_ERD.png) |
+| **DSD** | [HR DSD](DBProject_345470181_329240709_328300504/step%201/images/DSD.png) ([ERDPlus file](DBProject_345470181_329240709_328300504/step%201/project%20basnat%20HR-Relational%20Schema.erdplus)) · [Lab DSD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_DSD.png) · [Integrated DSD](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_DSD.png) |
+| **SQL scripts** | A: [`createTables.sql`](DBProject_345470181_329240709_328300504/step%201/createTables.sql), [`dropTables.sql`](DBProject_345470181_329240709_328300504/step%201/dropTables.sql), [`insertTables.sql`](DBProject_345470181_329240709_328300504/step%201/insertTables.sql), [`selectAll.sql`](DBProject_345470181_329240709_328300504/step%201/selectAll.sql) · B: [`Queries.sql`](DBProject_345470181_329240709_328300504/step%202/Queries.sql), [`Constraints.sql`](DBProject_345470181_329240709_328300504/step%202/Constraints.sql), [`Index.sql`](DBProject_345470181_329240709_328300504/step%202/Index.sql), [`RollbackCommit.sql`](DBProject_345470181_329240709_328300504/step%202/RollbackCommit.sql) · C: [`Integrate.sql`](DBProject_345470181_329240709_328300504/step%203/Integrate.sql), [`Views.sql`](DBProject_345470181_329240709_328300504/step%203/Views.sql), [`Verify.sql`](DBProject_345470181_329240709_328300504/step%203/Verify.sql) · D: [all programs](DBProject_345470181_329240709_328300504/step%204) |
+| **Data generation** | [Python script](DBProject_345470181_329240709_328300504/step%201/Programing/generate_data.py) · [Mockaroo files](DBProject_345470181_329240709_328300504/step%201/mockarooFiles) · [manual inserts](DBProject_345470181_329240709_328300504/step%201/ManualInsert/insert_manual.sql) |
+| **Backups** | A: [backup 1](DBProject_345470181_329240709_328300504/step%201/backup/backup_2026-11-16.sql) · B: [backup 2](DBProject_345470181_329240709_328300504/step%202/backup/backup2_2026-11-23.sql) · C: [backup 3](DBProject_345470181_329240709_328300504/step%203/backup3.sql) · D: [backup 4](DBProject_345470181_329240709_328300504/step%204/backup4.sql) |
+| **Application** | [Flask application (Python)](DBProject_345470181_329240709_328300504/step%205/app) · [how to run it](DBProject_345470181_329240709_328300504/step%205/HowToRun.md) |
 
-1. [Introduction](#1-introduction)
-2. [ERD and DSD](#2-erd-and-dsd)
-3. [Design decisions](#3-design-decisions)
-4. [Data dictionary](#4-data-dictionary)
-5. [Normalization (3NF)](#5-normalization-3nf)
-6. [SQL scripts](#6-sql-scripts)
-7. [Data population – 3 methods](#7-data-population--3-methods)
-8. [Backup and restore](#8-backup-and-restore)
-9. [Running the project](#9-running-the-project)
-10. [Repository structure](#10-repository-structure)
-11. [Notes and known limitations](#11-notes-and-known-limitations)
+---
 
-\---
+# Stage A – Design, build, data population and backup
 
-## 1\. Introduction
+## A1. Introduction
 
-The system manages the human-resources data of a hospital. It stores:
+The system manages the human-resources data of a hospital:
 
-* **Departments** of the hospital and their location and budget.
-* **Positions** (job titles) and their pay grade.
-* **Employees**: personal details, hire date, the position they hold and the department they work in. Every employee is either a **full-time** or a **part-time** employee, each with its own specific details.
-* **Employment contracts**: every employee can have several contracts over time (start date, end date, salary).
-* **Certifications** (e.g. First Aid, Fire Safety) and which employees earned them, with issue and expiry dates.
-* **Shifts** (shift types and hours) and the **shift schedule**: which employee worked which shift on which date.
+* **Departments** – location and budget.
+* **Positions** – job titles and their pay grade.
+* **Employees** – personal details, hire date, position and department. Every employee is either **full-time** or **part-time**, each with its own details.
+* **Employment contracts** – an employee can have several contracts over time (start date, end date, salary).
+* **Certifications** – which employee earned which certification, with issue and expiry dates.
+* **Shifts** – shift types, and the schedule of who worked which shift on which date.
 
-**Main functionality the system supports:**
+The system supports assigning employees to positions and departments, tracking contracts and salaries, finding certifications that are about to expire, and planning the shift schedule.
 
-* Managing employees and assigning them to positions and departments.
-* Tracking the contract history and salary of each employee.
-* Tracking employee certifications and finding certifications that are about to expire.
-* Planning and recording the shift schedule.
-
-> \*\*Screens:\*\* per the course instructor's instructions, the Google AI Studio screens were not created for this stage.
-
-\---
-
-## 2\. ERD and DSD
+## A2. ERD and DSD
 
 ### ERD
 
-!\[ERD](DBProject\_345470181\_329240709\_328300504/step%201/images/ERD.png)
+![ERD](DBProject_345470181_329240709_328300504/step%201/images/ERDPLUS.png)
+
+Source file: [ERD (.erdplus)](DBProject_345470181_329240709_328300504/step%201/project%20basnat%20HR%20ERD.erdplus)
 
 ### DSD (relational schema)
 
-!\[DSD](DBProject\_345470181\_329240709\_328300504/step%201/images/DSD.png)
+![DSD](DBProject_345470181_329240709_328300504/step%201/images/DSD.png)
 
-Source files: `ERD.erdplus` and `DSD.erdplus` in the `step 1` folder.
+Source file: [DSD (.erdplus)](DBProject_345470181_329240709_328300504/step%201/project%20basnat%20HR-Relational%20Schema.erdplus)
 
-\---
+## A3. Design decisions
 
-## 3\. Design decisions
-
-|Decision|Reason|
+| Decision | Reason |
 |-|-|
-|**ISA hierarchy** `EMPLOYEE` → `FULLTIME\_EMPLOYEE` / `PARTTIME\_EMPLOYEE`, **disjoint**|An employee is either full-time or part-time, never both. Each type has attributes the other doesn't have (annual leave and pension vs. hourly rate and weekly hours).|
-|ISA translated in the **E/R style** (one table per entity)|The subclass tables hold only their own attributes, with `employee\_id` as both primary key and foreign key. Common attributes are stored once, in `EMPLOYEE`. `ON DELETE CASCADE` removes the subclass row when the employee is deleted.|
-|**Weak entities** `EMPLOYEE\_CERTIFICATION` and `EMPLOYEE\_SHIFT`|They cannot be identified on their own; their key is made of the keys of their owners (plus `work\_date` for shifts). They also implement the M:N relationships Employee–Certification and Employee–Shift.|
-|`CONTRACT` is a separate entity with a **1:N** relationship to `EMPLOYEE`|An employee signs a new contract every time the previous one ends, so the history is kept.|
-|`end\_date` (contract) and `expired\_on` (certification) may be **NULL**|An open-ended contract has no end date; some certifications never expire.|
-|`DEPARTMENT.name` and `EMPLOYEE.email` are **UNIQUE**|No two departments share a name; every employee has their own work e-mail.|
-|Shift times stored as `VARCHAR(5)` in `HH:MM` format|ERDPlus offers no TIME type in its list, so the format is kept as text.|
-|**Constraints (CHECK)** added by hand after the ERDPlus export|`pay\_grade > 0`, `budget >= 0`, `salary > 0`, `hourly\_rate > 0`, `0 < max\_weekly\_hours <= 40`, `annual\_leave\_days >= 0`, `end\_date >= start\_date`, `expired\_on > issued\_on`.|
+| **ISA hierarchy** `EMPLOYEE` → `FULLTIME_EMPLOYEE` / `PARTTIME_EMPLOYEE`, **disjoint** | An employee is either full-time or part-time, never both. Each type has attributes the other does not have (annual leave and pension vs. hourly rate and weekly hours). |
+| ISA translated in the **E/R style** (one table per entity) | The subclass tables hold only their own attributes, with `employee_id` as both primary key and foreign key. Common attributes are stored once, in `EMPLOYEE`. `ON DELETE CASCADE` removes the subclass row when the employee is deleted. |
+| **Weak entities** `EMPLOYEE_CERTIFICATION` and `EMPLOYEE_SHIFT` | They cannot be identified on their own. Their key is made of the keys of their owners (plus `work_date` for shifts). They implement the M:N relationships Employee–Certification and Employee–Shift. |
+| `CONTRACT` is a separate entity, **1:N** with `EMPLOYEE` | An employee signs a new contract when the previous one ends, so the history is kept. |
+| `end_date` (contract) and `expired_on` (certification) may be **NULL** | An open-ended contract has no end date. Some certifications never expire. |
+| `DEPARTMENT.name` and `EMPLOYEE.email` are **UNIQUE** | No two departments share a name. Every employee has their own work e-mail. |
+| Shift times stored as `VARCHAR(5)` in `HH:MM` format | ERDPlus has no TIME type in its list, so the time is kept as text. |
+| **CHECK constraints** added by hand after the ERDPlus export | `pay_grade > 0`, `budget >= 0`, `salary > 0`, `hourly_rate > 0`, `0 < max_weekly_hours <= 40`, `annual_leave_days >= 0`, `end_date >= start_date`, `expired_on > issued_on`. |
 
+## A4. Data dictionary
 
+**POSITION** – a job position. One position is held by many employees.
 
-\---
-
-## 4\. Data dictionary
-
-### POSITION
-
-**Purpose:** a job position that employees can hold.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|position\_id|INT|PK|Position identifier|
-|title|VARCHAR(50)|NOT NULL|Job title|
-|pay\_grade|INT|NOT NULL, > 0|Pay grade of the position|
+| position_id | INT | PK | Position identifier |
+| title | VARCHAR(50) | NOT NULL | Job title |
+| pay_grade | INT | NOT NULL, > 0 | Pay grade of the position |
 
-**Relationships:** one position is held by many employees (1:N with `EMPLOYEE`).
+**DEPARTMENT** – an organizational unit. One department has many employees.
 
-### DEPARTMENT
-
-**Purpose:** an organizational unit of the hospital.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|department\_id|INT|PK|Department identifier|
-|name|VARCHAR(100)|NOT NULL, UNIQUE|Department name|
-|location|VARCHAR(100)|NOT NULL|Location of the department|
-|budget|NUMERIC(12,2)|NOT NULL, >= 0|Department budget|
+| department_id | INT | PK | Department identifier |
+| name | VARCHAR(100) | NOT NULL, UNIQUE | Department name |
+| location | VARCHAR(100) | NOT NULL | Location of the department |
+| budget | NUMERIC(12,2) | NOT NULL, >= 0 | Department budget |
 
-**Relationships:** one department has many employees (1:N with `EMPLOYEE`).
+**EMPLOYEE** – a person employed by the hospital. Superclass of the ISA hierarchy.
 
-### EMPLOYEE
-
-**Purpose:** a person employed by the hospital. Superclass of the ISA hierarchy.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|employee\_id|INT|PK|Employee identifier|
-|full\_name|VARCHAR(100)|NOT NULL|Full name|
-|email|VARCHAR(100)|NOT NULL, UNIQUE|Work e-mail|
-|hire\_date|DATE|NOT NULL|Date the employee was hired|
-|position\_id|INT|FK → POSITION, NOT NULL|Position held|
-|department\_id|INT|FK → DEPARTMENT, NOT NULL|Department the employee works in|
+| employee_id | INT | PK | Employee identifier |
+| full_name | VARCHAR(100) | NOT NULL | Full name |
+| email | VARCHAR(100) | NOT NULL, UNIQUE | Work e-mail |
+| hire_date | DATE | NOT NULL | Date the employee was hired |
+| position_id | INT | FK → POSITION, NOT NULL | Position held |
+| department_id | INT | FK → DEPARTMENT, NOT NULL | Department the employee works in |
 
-**Relationships:** holds one position; works in one department; signs many contracts; ISA → `FULLTIME\_EMPLOYEE` / `PARTTIME\_EMPLOYEE`; M:N with `CERTIFICATION` and with `SHIFT`.
+**FULLTIME_EMPLOYEE** – details of full-time employees only (ISA of EMPLOYEE).
 
-### FULLTIME\_EMPLOYEE (ISA of EMPLOYEE)
-
-**Purpose:** details that exist only for full-time employees.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|employee\_id|INT|PK, FK → EMPLOYEE (ON DELETE CASCADE)|The employee|
-|annual\_leave\_days|INT|NOT NULL, >= 0|Annual leave entitlement|
-|pension\_plan|VARCHAR(50)|NOT NULL|Pension fund|
+| employee_id | INT | PK, FK → EMPLOYEE (ON DELETE CASCADE) | The employee |
+| annual_leave_days | INT | NOT NULL, >= 0 | Annual leave entitlement |
+| pension_plan | VARCHAR(50) | NOT NULL | Pension fund |
 
-### PARTTIME\_EMPLOYEE (ISA of EMPLOYEE)
+**PARTTIME_EMPLOYEE** – details of part-time employees only (ISA of EMPLOYEE).
 
-**Purpose:** details that exist only for part-time employees.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|employee\_id|INT|PK, FK → EMPLOYEE (ON DELETE CASCADE)|The employee|
-|hourly\_rate|NUMERIC(6,2)|NOT NULL, > 0|Pay per hour|
-|max\_weekly\_hours|INT|NOT NULL, 1–40|Maximum hours per week|
+| employee_id | INT | PK, FK → EMPLOYEE (ON DELETE CASCADE) | The employee |
+| hourly_rate | NUMERIC(6,2) | NOT NULL, > 0 | Pay per hour |
+| max_weekly_hours | INT | NOT NULL, 1–40 | Maximum hours per week |
 
-### CONTRACT
+**CONTRACT** – an employment contract. Each contract belongs to exactly one employee.
 
-**Purpose:** an employment contract signed by an employee.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|contract\_id|INT|PK|Contract identifier|
-|start\_date|DATE|NOT NULL|Contract start|
-|salary|NUMERIC(10,2)|NOT NULL, > 0|Monthly salary|
-|end\_date|DATE|NULL allowed, >= start\_date|Contract end; NULL = open-ended|
-|employee\_id|INT|FK → EMPLOYEE, NOT NULL|The employee who signed it|
+| contract_id | INT | PK | Contract identifier |
+| start_date | DATE | NOT NULL | Contract start |
+| salary | NUMERIC(10,2) | NOT NULL, > 0 | Monthly salary |
+| end_date | DATE | NULL allowed, >= start_date | Contract end; NULL = open-ended |
+| employee_id | INT | FK → EMPLOYEE, NOT NULL | The employee who signed it |
 
-**Relationships:** each contract belongs to exactly one employee (N:1 with `EMPLOYEE`).
+**CERTIFICATION** – a professional certification. M:N with `EMPLOYEE` through `EMPLOYEE_CERTIFICATION`.
 
-### CERTIFICATION
-
-**Purpose:** a professional certification that can be awarded.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|certification\_id|INT|PK|Certification identifier|
-|name|VARCHAR(100)|NOT NULL|Certification name|
-|issuing\_body|VARCHAR(100)|NOT NULL|Organization that issues it|
+| certification_id | INT | PK | Certification identifier |
+| name | VARCHAR(100) | NOT NULL | Certification name |
+| issuing_body | VARCHAR(100) | NOT NULL | Organization that issues it |
 
-**Relationships:** M:N with `EMPLOYEE` through `EMPLOYEE\_CERTIFICATION`.
+**EMPLOYEE_CERTIFICATION** (weak entity) – an employee earned a certification.
 
-### EMPLOYEE\_CERTIFICATION (weak entity)
-
-**Purpose:** records that an employee earned a certification.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|issued\_on|DATE|NOT NULL|Date awarded|
-|expired\_on|DATE|NULL allowed, > issued\_on|Expiry date; NULL = never expires|
-|certification\_id|INT|PK, FK → CERTIFICATION|The certification|
-|employee\_id|INT|PK, FK → EMPLOYEE|The employee|
+| certification_id | INT | PK, FK → CERTIFICATION | The certification |
+| employee_id | INT | PK, FK → EMPLOYEE | The employee |
+| issued_on | DATE | NOT NULL | Date awarded |
+| expired_on | DATE | NULL allowed, > issued_on | Expiry date; NULL = never expires |
 
-### SHIFT
+**SHIFT** – a type of work shift. M:N with `EMPLOYEE` through `EMPLOYEE_SHIFT`.
 
-**Purpose:** a type of work shift.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|shift\_id|INT|PK|Shift identifier|
-|shift\_name|VARCHAR(50)|NOT NULL|e.g. Morning, Night|
-|start\_time|VARCHAR(5)|NOT NULL|Start time, `HH:MM`|
-|end\_time|VARCHAR(5)|NOT NULL|End time, `HH:MM`|
+| shift_id | INT | PK | Shift identifier |
+| shift_name | VARCHAR(50) | NOT NULL | e.g. Morning, Night |
+| start_time | VARCHAR(5) | NOT NULL | Start time, `HH:MM` |
+| end_time | VARCHAR(5) | NOT NULL | End time, `HH:MM` |
 
-**Relationships:** M:N with `EMPLOYEE` through `EMPLOYEE\_SHIFT`.
+**EMPLOYEE_SHIFT** (weak entity) – which employee worked which shift on which date.
 
-### EMPLOYEE\_SHIFT (weak entity)
-
-**Purpose:** records which employee worked which shift on which date.
-
-|Column|Type|Constraints|Meaning|
+| Column | Type | Constraints | Meaning |
 |-|-|-|-|
-|work\_date|DATE|PK|Date of the shift|
-|shift\_id|INT|PK, FK → SHIFT|The shift|
-|employee\_id|INT|PK, FK → EMPLOYEE|The employee|
+| work_date | DATE | PK | Date of the shift |
+| shift_id | INT | PK, FK → SHIFT | The shift |
+| employee_id | INT | PK, FK → EMPLOYEE | The employee |
 
-\---
+## A5. Normalization – why the schema is in 3NF
 
-## 5\. Normalization (3NF)
+**Definition.** A table is in 3NF if for every non-trivial functional dependency `X → A`, either `X` is a superkey, or `A` is part of some candidate key. In simple words: every non-key column depends on the key, on the whole key, and on nothing but the key.
 
-The functional dependencies below are the design assumptions about the hospital.
+**Step 1 – 1NF.** Every column holds one atomic value. A list of certifications or shifts is not stored inside `EMPLOYEE`; each one is a separate row in `EMPLOYEE_CERTIFICATION` or `EMPLOYEE_SHIFT`.
 
-|Table|Key(s)|Functional dependencies|
+**Step 2 – 2NF (no partial dependency).** This can only fail in a table with a composite key, and we have two:
+
+* `EMPLOYEE_CERTIFICATION`, key `(certification_id, employee_id)`: the dates depend on **both** parts. The same employee has different dates for different certifications, and the same certification was issued to different employees on different dates.
+* `EMPLOYEE_SHIFT`, key `(work_date, shift_id, employee_id)`: there are no columns outside the key.
+
+**Step 3 – 3NF (no transitive dependency).** No non-key column determines another column. For every table we listed the functional dependencies (FDs) and checked the left side:
+
+| Table | Functional dependencies | Why it is in 3NF |
 |-|-|-|
-|POSITION|position\_id|position\_id → title, pay\_grade|
-|DEPARTMENT|department\_id; name|department\_id → name, location, budget; name → department\_id|
-|EMPLOYEE|employee\_id; email|employee\_id → full\_name, email, hire\_date, position\_id, department\_id; email → employee\_id|
-|FULLTIME\_EMPLOYEE|employee\_id|employee\_id → annual\_leave\_days, pension\_plan|
-|PARTTIME\_EMPLOYEE|employee\_id|employee\_id → hourly\_rate, max\_weekly\_hours|
-|CONTRACT|contract\_id|contract\_id → start\_date, salary, end\_date, employee\_id|
-|CERTIFICATION|certification\_id|certification\_id → name, issuing\_body|
-|EMPLOYEE\_CERTIFICATION|(certification\_id, employee\_id)|(certification\_id, employee\_id) → issued\_on, expired\_on|
-|SHIFT|shift\_id|shift\_id → shift\_name, start\_time, end\_time|
-|EMPLOYEE\_SHIFT|(work\_date, shift\_id, employee\_id)|none – all attributes are in the key|
+| POSITION | position_id → title, pay_grade | The only left side is the primary key |
+| DEPARTMENT | department_id → name, location, budget<br>name → department_id, location, budget | Both left sides are candidate keys (`name` is UNIQUE) |
+| EMPLOYEE | employee_id → full_name, email, hire_date, position_id, department_id<br>email → employee_id and all the other columns | Both left sides are candidate keys (`email` is UNIQUE) |
+| FULLTIME_EMPLOYEE | employee_id → annual_leave_days, pension_plan | The only left side is the primary key |
+| PARTTIME_EMPLOYEE | employee_id → hourly_rate, max_weekly_hours | The only left side is the primary key |
+| CONTRACT | contract_id → start_date, salary, end_date, employee_id | The only left side is the primary key |
+| CERTIFICATION | certification_id → name, issuing_body | The only left side is the primary key |
+| EMPLOYEE_CERTIFICATION | (certification_id, employee_id) → issued_on, expired_on | The left side is the whole key |
+| SHIFT | shift_id → shift_name, start_time, end_time | The only left side is the primary key |
+| EMPLOYEE_SHIFT | none | All the columns are part of the key |
 
-**Result:** in every table, the left side of every FD is a superkey. Therefore every table is in **BCNF**, and so also in **3NF**.
+**Conclusion:** the left side of every FD is a superkey. That is the condition of **BCNF**, which is stricter than 3NF, so every table is also in **3NF**.
 
-**Assumptions the result depends on:**
+**Example of what we avoided.** If `EMPLOYEE` also stored the department's location, we would have `employee_id → department_id → location`. This is a transitive dependency: the location would be repeated for every employee of the department, and moving a department would require updating many rows. That is why `EMPLOYEE` holds only `department_id`, and the location is stored once, in `DEPARTMENT`.
 
-* `title` does not determine `pay\_grade` (the same title can exist at different pay grades). If it did, `title → pay\_grade` would break 3NF.
-* A certification's `name` does not determine its `issuing\_body`.
+**Assumptions.** The FDs describe the rules of the hospital, not only the sample data:
 
-\---
+* `title` does not determine `pay_grade`: the same title may exist at different pay grades.
+* The `name` of a certification does not determine its `issuing_body`: several bodies may issue the same certification.
+* `shift_name` does not determine the hours of the shift.
 
-## 6\. SQL scripts
+## A6. SQL scripts
 
-|File|Purpose|
+| Script | Purpose |
 |-|-|
-|`createTables.sql`|Creates the 10 tables with all keys and constraints (ERDPlus export + hand-added CHECKs and ON DELETE CASCADE).|
-|`dropTables.sql`|Drops all tables, child tables first, so foreign keys never block a drop.|
-|`insertTables.sql`|All the data, in the correct order (see section 7).|
-|`selectAll.sql`|`SELECT \*` from every table.|
+| [`createTables.sql`](DBProject_345470181_329240709_328300504/step%201/createTables.sql) | Creates the 10 tables with all keys and constraints (ERDPlus export + CHECKs and ON DELETE CASCADE added by hand) |
+| [`dropTables.sql`](DBProject_345470181_329240709_328300504/step%201/dropTables.sql) | Drops all the tables, child tables first, so a foreign key never blocks a drop |
+| [`insertTables.sql`](DBProject_345470181_329240709_328300504/step%201/insertTables.sql) | All the data, in the correct order |
+| [`selectAll.sql`](DBProject_345470181_329240709_328300504/step%201/selectAll.sql) | `SELECT *` from every table |
 
-\---
+Example – the `EMPLOYEE` table after loading the data:
 
-## 7\. Data population – 3 methods
+![SELECT from EMPLOYEE](DBProject_345470181_329240709_328300504/step%201/images/select_queries.png)
 
-**Row counts:**
+## A7. Data population – 3 methods
 
-|Table|Rows|Method|
+| Method | Tables (rows) | Files |
 |-|-|-|
-|POSITION|500|Manual INSERT|
-|SHIFT|500|Manual INSERT|
-|CERTIFICATION|500|Manual INSERT|
-|DEPARTMENT|500|Mockaroo|
-|EMPLOYEE|1,000|Mockaroo|
-|FULLTIME\_EMPLOYEE|500|Python|
-|PARTTIME\_EMPLOYEE|500|Python|
-|CONTRACT|**20,000**|Python|
-|EMPLOYEE\_CERTIFICATION|2,000|Python|
-|EMPLOYEE\_SHIFT|**20,000**|Python|
+| 1. Manual INSERT | POSITION (500), SHIFT (500), CERTIFICATION (500) | [`insert_manual.sql`](DBProject_345470181_329240709_328300504/step%201/ManualInsert/insert_manual.sql) |
+| 2. Mockaroo | DEPARTMENT (500), EMPLOYEE (1,000) | [`mockaroo_department.sql`](DBProject_345470181_329240709_328300504/step%201/mockarooFiles/mockaroo_department.sql), [`mockaroo_employee.sql`](DBProject_345470181_329240709_328300504/step%201/mockarooFiles/mockaroo_employee.sql) |
+| 3. Python script | FULLTIME_EMPLOYEE (500), PARTTIME_EMPLOYEE (500), CONTRACT (**20,000**), EMPLOYEE_CERTIFICATION (2,000), EMPLOYEE_SHIFT (**20,000**) | [`generate_data.py`](DBProject_345470181_329240709_328300504/step%201/Programing/generate_data.py) → [`insert_programing.sql`](DBProject_345470181_329240709_328300504/step%201/Programing/insert_programing.sql) |
 
-**Insert order** (because of the foreign keys): manual inserts → `DEPARTMENT` → `EMPLOYEE` → Python output.
-All of it is combined in `insertTables.sql` (same content as `init-db/02-seed-data.sql`).
+**Insert order** (because of the foreign keys): manual inserts → `DEPARTMENT` → `EMPLOYEE` → Python output. All of it is combined in [`insertTables.sql`](DBProject_345470181_329240709_328300504/step%201/insertTables.sql).
 
 ### Method 1 – Manual INSERT commands
 
-Folder: `ManualInserts/` – file `insert\_manual.sql`.
-Explicit `INSERT INTO ... VALUES (...)` commands for `POSITION`, `SHIFT` and `CERTIFICATION`.
+Explicit `INSERT INTO ... VALUES (...)` commands: [`insert_manual.sql`](DBProject_345470181_329240709_328300504/step%201/ManualInsert/insert_manual.sql).
 
-!\[Manual inserts](DBProject\_345470181\_329240709\_328300504/step%201/images/method1\_manual.png)
+![Manual inserts](DBProject_345470181_329240709_328300504/step%201/images/method1_manual.png)
 
 ### Method 2 – Mockaroo
 
-Folder: `mockarooFiles/` – files `mockaroo\_department.sql`, `mockaroo\_employee.sql`, `MOCKAROO\_SETUP.md`.
+[Mockaroo](https://www.mockaroo.com) is a website that generates random test data. For each table we defined the fields and their types, chose the number of rows and the format **SQL**, and downloaded a file of `INSERT` commands. The setup steps are in [`MOCKAROO_SETUP.md`](DBProject_345470181_329240709_328300504/step%201/mockarooFiles/MOCKAROO_SETUP.md).
 
-|Table|Field|Mockaroo type / formula|
+**DEPARTMENT – 500 rows** → [`mockaroo_department.sql`](DBProject_345470181_329240709_328300504/step%201/mockarooFiles/mockaroo_department.sql)
+
+| Field | Mockaroo type | Values in the file |
 |-|-|-|
-|DEPARTMENT|department\_id|Row Number|
-||name|Formula: `"Department " + this.to\_s` (unique)|
-||location|City|
-||budget|Number 50,000–5,000,000, 2 decimals|
-|EMPLOYEE|employee\_id|Row Number|
-||full\_name|Full Name|
-||email|Formula built from the name and the row number (unique)|
-||hire\_date|Datetime 2005–2025, format `yyyy-mm-dd`|
-||position\_id|Number 1–500|
-||department\_id|Number 1–500|
+| department_id | Row Number | 1–500 |
+| name | Formula: `'Department ' + department_id` | unique names |
+| location | City | random cities |
+| budget | Number | about 50,000–5,000,000, 2 decimals |
 
-!\[Mockaroo department](DBProject\_345470181\_329240709\_328300504/step%201/images/method2\_mockaroo\_department.png)
-!\[Mockaroo employee](DBProject\_345470181\_329240709\_328300504/step%201/images/method2\_mockaroo\_employee.png)
+![Mockaroo schema of DEPARTMENT](DBProject_345470181_329240709_328300504/step%201/images/method2_mockaroo_department.png)
+
+The first rows of the file:
+
+```sql
+insert into DEPARTMENT (department_id, name, location, budget) values (1, 'Department 1', 'Piraí do Sul', 1832792.48);
+insert into DEPARTMENT (department_id, name, location, budget) values (2, 'Department 2', 'Lewograran', 3576994.1);
+```
+
+**EMPLOYEE – 1,000 rows** → [`mockaroo_employee.sql`](DBProject_345470181_329240709_328300504/step%201/mockarooFiles/mockaroo_employee.sql)
+
+| Field | Mockaroo type | Values in the file |
+|-|-|-|
+| employee_id | Row Number | 1–1,000 |
+| full_name | Full Name | random names |
+| email | Formula: the name in lower case with dots, plus the employee number | unique, `first.last<id>@hospital.co.il` |
+| hire_date | Datetime | 2005–2025, `yyyy-mm-dd` |
+| position_id | Number | 1–500 |
+| department_id | Number | 1–500 |
+
+![Mockaroo schema of EMPLOYEE](DBProject_345470181_329240709_328300504/step%201/images/method2_mockaroo_employee.png)
+
+The first rows of the file:
+
+```sql
+insert into EMPLOYEE (employee_id, full_name, email, hire_date, position_id, department_id) values (1, 'Reinhold Jayne', 'reinhold.jayne1@hospital.co.il', '2020-06-29', 26, 347);
+insert into EMPLOYEE (employee_id, full_name, email, hire_date, position_id, department_id) values (2, 'Darby Camocke', 'darby.camocke2@hospital.co.il', '2023-09-17', 488, 108);
+```
 
 ### Method 3 – Python script
 
-Folder: `Programing/` – files `generate\_data.py` (code) and `insert\_programing.sql` (output).
+Code: [`generate_data.py`](DBProject_345470181_329240709_328300504/step%201/Programing/generate_data.py). Output: [`insert_programing.sql`](DBProject_345470181_329240709_328300504/step%201/Programing/insert_programing.sql).
 
-The script reads each employee's `hire\_date` from the Mockaroo file and generates:
+The script reads each employee's `hire_date` from the Mockaroo file and generates:
 
-* **FULLTIME / PARTTIME:** the 1,000 employees are split randomly, 500 each, so every employee is in exactly one subclass (disjoint ISA).
-* **CONTRACT (20,000):** consecutive, non-overlapping contracts that start on the hire date; employees with longer tenure get more contracts; some last contracts are open-ended (NULL); salary rises over time.
-* **EMPLOYEE\_CERTIFICATION (2,000):** two different certifications per employee, issued after the hire date; 20% never expire.
-* **EMPLOYEE\_SHIFT (20,000):** 20 different work dates per employee in the last year, never before the hire date.
+* **FULLTIME / PARTTIME:** the 1,000 employees are split randomly, 500 each, so every employee is in exactly one subclass.
+* **CONTRACT (20,000):** consecutive contracts that do not overlap and start on the hire date. Employees with longer tenure get more contracts, some last contracts are open-ended (NULL), and the salary rises over time.
+* **EMPLOYEE_CERTIFICATION (2,000):** two different certifications per employee, issued after the hire date; 20% never expire.
+* **EMPLOYEE_SHIFT (20,000):** 20 different work dates per employee in the last year, never before the hire date.
 
-A fixed random seed makes the output identical on every run. Run with `python generate\_data.py`.
+A fixed random seed makes the output identical on every run. Run it with `python generate_data.py`.
 
-!\[Python](DBProject\_345470181\_329240709\_328300504/step%201/images/method3\_python.png)
+![Running the Python script](DBProject_345470181_329240709_328300504/step%201/images/method3_python.png)
 
 ### Row counts after loading
 
-!\[Row counts](DBProject\_345470181\_329240709\_328300504/step%201/images/row\_counts.png)
+![Row counts](DBProject_345470181_329240709_328300504/step%201/images/row_counts.png)
 
-\---
+## A8. Backup and restore
 
-## 8\. Backup and restore
+| Backup file | Made with |
+|-|-|
+| [`backup_2026-11-16.sql`](DBProject_345470181_329240709_328300504/step%201/backup/backup_2026-11-16.sql) | `pg_dump`, plain SQL |
+| [`backup_2026-11-24.dump`](DBProject_345470181_329240709_328300504/step%201/backup/backup_2026-11-24.dump) | `pg_dump`, custom format |
+| [`backup_2026-11-16_pgadmin`](DBProject_345470181_329240709_328300504/step%201/backup/backup_2026-11-16_pgadmin) | pgAdmin: right-click the database → **Backup…** → format *Custom* |
 
-Backup files are in `backup/`, named with the date of the backup.
-
-### Method 1 – Command line (`pg\_dump`)
-
-```powershell
-docker exec <container> sh -c 'pg\_dump -U "$POSTGRES\_USER" -d "${POSTGRES\_DB:-$POSTGRES\_USER}" --no-owner --no-privileges -f /tmp/backup\_2026-11-16.sql'
-docker cp "<container>:/tmp/backup\_2026-11-16.sql" .\\backup\\backup\_2026-11-16.sql
-```
-
-Result: `backup\_2026-11-16.sql` (plain SQL, all 10 tables).
-
-!\[pg\_dump backup](DBProject\_345470181\_329240709\_328300504/step%201/images/backup\_cli.png)
-
-### Method 2 – pgAdmin (UI)
-
-Database → right-click → **Backup…** → format *Custom*, without owner and privileges.
-Result: `backup\_2026-11-16\_pgadmin`.
-
-!\[pgAdmin backup](DBProject\_345470181\_329240709\_328300504/step%201/images/backup\_pgadmin.png)
-
-### Restore on another computer
-
-On a different computer, the backup was restored into a new, empty PostgreSQL container:
+**Backup from the command line:**
 
 ```powershell
-docker run --name restore\_test -e POSTGRES\_PASSWORD=test -d postgres:16
-docker exec restore\_test createdb -U postgres hr\_restore
-docker cp .\\backup\_2026-11-16.sql restore\_test:/tmp/backup.sql
-docker exec restore\_test psql -U postgres -d hr\_restore -f /tmp/backup.sql
+docker exec -t PostgreSQL_DB pg_dump -U postgres -d hospital_hr -F c -f /tmp/backup_2026-11-24.dump
+docker cp PostgreSQL_DB:/tmp/backup_2026-11-24.dump "DBProject_345470181_329240709_328300504\step 1\backup\backup_2026-11-24.dump"
 ```
 
-The row counts after the restore match the original database (e.g. CONTRACT = 20,000).
+![Backup in the terminal](DBProject_345470181_329240709_328300504/step%201/images/backup_terminal.png)
 
-!\[Restore](DBProject\_345470181\_329240709\_328300504/step%201/images/restore.png)
+**Restore into a new, empty database** – all 1,000 employees are there:
 
-\---
+```powershell
+docker exec -t PostgreSQL_DB psql -U postgres -c "CREATE DATABASE hospital_hr_restore;"
+docker exec -t PostgreSQL_DB pg_restore -U postgres -d hospital_hr_restore /tmp/backup_2026-11-24.dump
+docker exec -t PostgreSQL_DB psql -U postgres -d hospital_hr_restore -c "SELECT COUNT(*) FROM employee;"
+```
 
-## 9\. Running the project
+![Restore in the terminal](DBProject_345470181_329240709_328300504/step%201/images/restore_terminal.png)
 
-The database runs in Docker. On the first start, PostgreSQL automatically runs the scripts in `init-db/` in name order:
+**Restore on another computer** – the plain SQL backup was also restored on a different computer, into a new PostgreSQL container, and the row counts matched the original (e.g. CONTRACT = 20,000):
 
-* `01-schema.sql` – same as `createTables.sql`
-* `02-seed-data.sql` – same as `insertTables.sql`
+```powershell
+docker run --name restore_test -e POSTGRES_PASSWORD=test -d postgres:16
+docker exec restore_test createdb -U postgres hr_restore
+docker cp .\backup_2026-11-16.sql restore_test:/tmp/backup.sql
+docker exec restore_test psql -U postgres -d hr_restore -f /tmp/backup.sql
+```
+
+## A9. Running the project
+
+The database runs in Docker ([`docker-compose.yml`](docker-compose.yml)). On the first start PostgreSQL runs the scripts in [`init-db/`](init-db) in name order: `01-schema.sql` (same as `createTables.sql`) and `02-seed-data.sql` (same as `insertTables.sql`).
 
 ```powershell
 docker compose up -d        # start (loads the data on the first run)
 docker compose down -v      # stop and delete the data, so init-db runs again next time
 ```
 
-Database credentials are kept in `.env`, which is not committed to Git.
+The database credentials are kept in `.env`, which is not committed to Git.
 
-\---
+**Folders:** [`step 1/`](DBProject_345470181_329240709_328300504/step%201) (Stage A) · [`step 2/`](DBProject_345470181_329240709_328300504/step%202) (Stage B) · [`step 3/`](DBProject_345470181_329240709_328300504/step%203) (Stage C) · [`step 4/`](DBProject_345470181_329240709_328300504/step%204) (Stage D) · [`step 5/`](DBProject_345470181_329240709_328300504/step%205) (Stage E)
 
-## 10\. Repository structure
+## A10. Notes and known limitations
 
-```
-Hospital-HR/
-├── README.md
-├── docker-compose.yml
-├── init-db/
-│   ├── 01-schema.sql
-│   └── 02-seed-data.sql
-└── DBProject\_345470181\_329240709\_328300504/
-    └── step 1/
-        ├── ERD.erdplus
-        ├── DSD.erdplus
-        ├── images/
-        ├── createTables.sql
-        ├── dropTables.sql
-        ├── insertTables.sql
-        ├── selectAll.sql
-        ├── ManualInserts/
-        │   └── insert\_manual.sql
-        ├── mockarooFiles/
-        │   ├── mockaroo\_department.sql
-        │   ├── mockaroo\_employee.sql
-        │   └── MOCKAROO\_SETUP.md
-        ├── Programing/
-        │   ├── generate\_data.py
-        │   └── insert\_programing.sql
-        └── backup/
-            ├── backup\_2026-11-16.sql
-            └── backup\_2026-11-16\_pgadmin
-```
-
-\---
-
-## 11\. Notes and known limitations
-
-* The stage folder is named `step 1` instead of `שלב א`, because the instructor asked for no Hebrew in paths.
-* The disjoint ISA (an employee is in only one subclass) is not enforced by SQL constraints; it is guaranteed by the data generation.
+* The stage folders have English names, as the instructor asked. The instructor also said that the Google AI Studio screens are not needed for this stage.
+* SQL constraints do not enforce the disjoint ISA (an employee is in only one subclass); the data generation guarantees it.
 * The order of the shift start and end times is not checked, because night shifts end after midnight (e.g. 22:00–06:00).
-
 
 ---
 
 # Stage B – Queries and constraints
 
-## Table of contents (Stage B)
-1. [SELECT queries written in two forms](#b1-select-queries-written-in-two-forms)
-2. [Additional SELECT queries](#b2-additional-select-queries)
-3. [DELETE queries](#b3-delete-queries)
-4. [UPDATE queries](#b4-update-queries)
-5. [Rollback and commit](#b5-rollback-and-commit)
-6. [Constraints](#b6-constraints)
-7. [Indexes](#b7-indexes)
-8. [Backup 2](#b8-backup-2)
+Scripts: [`Queries.sql`](DBProject_345470181_329240709_328300504/step%202/Queries.sql) · [`Constraints.sql`](DBProject_345470181_329240709_328300504/step%202/Constraints.sql) · [`Index.sql`](DBProject_345470181_329240709_328300504/step%202/Index.sql) · [`RollbackCommit.sql`](DBProject_345470181_329240709_328300504/step%202/RollbackCommit.sql) · Backup: [`backup2_2026-11-23.sql`](DBProject_345470181_329240709_328300504/step%202/backup/backup2_2026-11-23.sql) · The tables: [ERD and DSD](#a2-erd-and-dsd)
 
-Files in the `step 2` folder: `Queries.sql`, `RollbackCommit.sql`, `Constraints.sql`, `Index.sql`, `backup/backup2_2026-11-23.sql`.
-
-> **הערה על זמני ריצה:** הזמן "Query complete" ש-pgAdmin מציג כולל גם תקורה של pgAdmin עצמו (כ-70 מילישניות בכל הרצה), ולכן הוא לא מדויק לשאילתות קצרות מאוד. זמן הביצוע האמיתי בתוך בסיס הנתונים נמדד בעזרת `EXPLAIN ANALYZE` (השורה Execution Time), כפי שעשינו בחלק האינדקסים.
+> **Run times:** the "Query complete" time in pgAdmin includes about 70 ms of pgAdmin's own overhead, so it is not accurate for very short queries. The real time inside the database is measured with `EXPLAIN ANALYZE` (the "Execution Time" line), as we did for the indexes.
 
 ## B1. SELECT queries written in two forms
 
 ### Q1
 
-**תיאור:** עובדים שיש להם לפחות הסמכה אחת שתוקפה יפוג ב-90 הימים הקרובים, עם המייל, המחלקה והתפקיד שלהם. מיועד למסך ההסמכות: מחלקת משאבי האנוש יכולה לפנות לעובדים אלה ולתאם חידוש של ההסמכה בזמן.
+Employees with a certification that expires in the next 90 days, with their e-mail, department and position. HR can contact them and renew the certification in time.
 
-#### Form A – IN
+**Form A – IN**
+
 ```sql
 SELECT e.full_name, e.email, d.name AS department, p.title AS position
 FROM employee e, department d, position p
@@ -452,7 +372,8 @@ ORDER BY d.name, e.full_name;
 
 ![q1_a](DBProject_345470181_329240709_328300504/step%202/images/q1_a.png)
 
-#### Form B – EXISTS
+**Form B – EXISTS**
+
 ```sql
 SELECT e.full_name, e.email, d.name AS department, p.title AS position
 FROM employee e, department d, position p
@@ -467,24 +388,30 @@ ORDER BY d.name, e.full_name;
 
 ![q1_b](DBProject_345470181_329240709_328300504/step%202/images/q1_b.png)
 
-#### Comparison
 | | Form A | Form B |
 |---|---|---|
 | Rows | 35 | 35 |
 | Time (pgAdmin) | 0.084 s | 0.077 s |
 
-**הסבר – מה ההבדל ומה יעיל יותר:**
+**What is the difference, and which is more efficient:**
 
-- **צורה A (IN):** תת-השאילתא אינה תלויה בשאילתא החיצונית, ולכן היא מחושבת פעם אחת ומחזירה את רשימת העובדים עם הסמכה שעומדת לפוג. כל עובד נבדק מול הרשימה.
-- **צורה B (EXISTS):** תת-השאילתא מתואמת (correlated) – היא משתמשת ב-`e.employee_id` של השאילתא החיצונית, ולכן היא נבדקת לכל עובד בנפרד, אבל עוצרת ברגע שנמצאה שורה מתאימה אחת.
-- **בפועל:** PostgreSQL ממיר את שתי הצורות לאותה תוכנית ביצוע (Hash Semi Join), ולכן זמני הריצה כמעט זהים. ההפרש של כמה מילישניות הוא רעש מדידה.
-- **מה עדיף:** כשתוצאת תת-השאילתא קטנה (כאן 35 שורות), IN פשוטה ויעילה. כשהטבלה הפנימית גדולה ויש אינדקס על עמודת הקישור, EXISTS עדיפה בדרך כלל, כי היא עוצרת בהתאמה הראשונה.
+- **Form A (IN):** the subquery does not depend on the outer query, so it is computed once and returns the list of employees with an expiring certification. Every employee is checked against the list.
+- **Form B (EXISTS):** the subquery is correlated – it uses `e.employee_id` of the outer query. Logically it is checked for each employee, and it stops at the first matching row [1].
+- **In practice:** PostgreSQL turned both forms into the same plan (Hash Semi Join), so the times are almost equal. A few milliseconds are measurement noise.
+- **Which is better:** when the result of the subquery is small (here, 35 rows), IN is simple and efficient. When the inner table is large and the joining column has an index, EXISTS is usually better, because it stops at the first match.
+
+**Sources for the explanations in Q1–Q4:**
+
+1. PostgreSQL documentation – [Subquery Expressions](https://www.postgresql.org/docs/current/functions-subquery.html): how `IN`, `NOT IN` and `EXISTS` work, when `EXISTS` stops, and what `NOT IN` does with NULL.
+2. PostgreSQL documentation – [Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html): how to read the plans (Seq Scan, Hash Join, SubPlan, `loops`).
+3. PostgreSQL wiki – [Don't Do This](https://wiki.postgresql.org/wiki/Don%27t_Do_This): why `NOT IN` with a subquery should be avoided.
 
 ### Q2
 
-**תיאור:** עובדים שלא עבדו אף משמרת לילה ב-3 החודשים האחרונים, עם המחלקה, התפקיד ותאריך הגיוס. מיועד למסך לוח המשמרות: אפשר לשבץ את העובדים האלה למשמרות לילה כדי לחלק את העומס בצורה הוגנת.
+Employees who did not work any night shift in the last 3 months, with their department, position and hire date. The scheduler can assign them to night shifts and share the load fairly.
 
-#### Form A – NOT IN
+**Form A – NOT IN**
+
 ```sql
 SELECT e.full_name, d.name AS department, p.title AS position, e.hire_date
 FROM employee e, department d, position p
@@ -500,7 +427,8 @@ ORDER BY d.name, e.full_name;
 
 ![q2_a](DBProject_345470181_329240709_328300504/step%202/images/q2_a.png)
 
-#### Form B – NOT EXISTS
+**Form B – NOT EXISTS**
+
 ```sql
 SELECT e.full_name, d.name AS department, p.title AS position, e.hire_date
 FROM employee e, department d, position p
@@ -517,24 +445,24 @@ ORDER BY d.name, e.full_name;
 
 ![q2_b](DBProject_345470181_329240709_328300504/step%202/images/q2_b.png)
 
-#### Comparison
 | | Form A | Form B |
 |---|---|---|
 | Rows | 638 | 638 |
 | Time (pgAdmin) | 0.106 s | 0.094 s |
 
-**הסבר – מה ההבדל ומה יעיל יותר:**
+**What is the difference, and which is more efficient:**
 
-- **צורה A (NOT IN):** PostgreSQL מחשב את תת-השאילתא פעם אחת ושומר את התוצאה בטבלת גיבוב (hashed SubPlan). כל עובד נבדק מול הטבלה הזאת.
-- **צורה B (NOT EXISTS):** PostgreSQL מבצע Anti Join – הוא מחפש לכל עובד אם קיימת לו משמרת לילה, ומחזיר רק את העובדים שאין להם.
-- **בפועל:** הזמנים קרובים מאוד, כי שתי התוכניות סורקות את הנתונים פעם אחת.
-- **מה עדיף:** NOT EXISTS. היא בטוחה גם כשתת-השאילתא מחזירה ערך NULL – במקרה כזה NOT IN מחזירה תוצאה ריקה לגמרי, וזו טעות שקשה לגלות. בנוסף, NOT EXISTS מאפשרת למתכנן לבחור אסטרטגיית join יעילה גם בטבלאות גדולות.
+- **Form A (NOT IN):** PostgreSQL computes the subquery once and keeps the result in a hash table (hashed SubPlan). Every employee is checked against it.
+- **Form B (NOT EXISTS):** PostgreSQL does an Anti Join – it returns only the employees that have no matching night shift.
+- **In practice:** the times are very close, because both plans scan the data once.
+- **Which is better:** NOT EXISTS. It is safe when the subquery returns a NULL; in that case NOT IN returns no rows at all [1][3], a mistake that is hard to notice. NOT EXISTS also lets the planner choose an efficient join for large tables.
 
 ### Q3
 
-**תיאור:** מחלקות שבהן ממוצע השכר הנוכחי (לפי החוזה האחרון של כל עובד) גבוה מממוצע השכר הנוכחי בכל בית החולים, עם המיקום ומספר העובדים. מיועד למסך המחלקות: הנהלת בית החולים יכולה לזהות מחלקות יקרות במיוחד.
+Departments where the average current salary (by the last contract of each employee) is above the average of the whole hospital, with the location and number of employees. Management can identify the expensive departments.
 
-#### Form A – subquery in FROM + GROUP BY
+**Form A – subquery in FROM + GROUP BY**
+
 ```sql
 SELECT d.name AS department, d.location,
        COUNT(*) AS employees,
@@ -560,7 +488,8 @@ ORDER BY avg_current_salary DESC;
 
 ![q3_a](DBProject_345470181_329240709_328300504/step%202/images/q3_a.png)
 
-#### Form B – correlated subquery
+**Form B – correlated subquery**
+
 ```sql
 SELECT d.name AS department, d.location,
        COUNT(*) AS employees,
@@ -582,23 +511,23 @@ ORDER BY avg_current_salary DESC;
 
 ![q3_b](DBProject_345470181_329240709_328300504/step%202/images/q3_b.png)
 
-#### Comparison
 | | Form A | Form B |
 |---|---|---|
 | Rows | 209 | 209 |
 | Time (pgAdmin) | 0.088 s | 19.475 s |
 
-**הסבר – מה ההבדל ומה יעיל יותר:**
+**What is the difference, and which is more efficient:**
 
-- **צורה A:** החוזה האחרון של כל עובד מחושב **פעם אחת** בתת-שאילתא שב-FROM, עם `GROUP BY employee_id` – סריקה אחת של 20,000 החוזים. התוצאה (1,000 שורות) מצורפת לחוזים ב-Hash Join.
-- **צורה B:** החוזה האחרון נמצא בעזרת תת-שאילתא מתואמת ב-WHERE. היא רצה מחדש **לכל אחת מ-20,000 שורות החוזים**, ובכל הרצה סורקת שוב את כל טבלת החוזים – בערך 20,000 × 20,000 בדיקות. תוכנית הביצוע מראה זאת: `SubPlan` עם `loops=20000`.
-- **מה עדיף:** צורה A, בפער עצום. זו הדוגמה הבולטת לכך שתת-שאילתא מתואמת על טבלה גדולה (בלי אינדקס) יקרה מאוד.
+- **Form A:** the last contract of every employee is computed **once**, in the FROM subquery with `GROUP BY employee_id` – one scan of the 20,000 contracts. The result (1,000 rows) is joined to the contracts with a Hash Join.
+- **Form B:** the last contract is found by a correlated subquery in WHERE. It runs again **for each of the 20,000 contracts**, and every run scans the whole table – about 20,000 × 20,000 checks. The plan shows it: `SubPlan` with `loops=20000` [2].
+- **Which is better:** Form A, by a huge margin. A correlated subquery on a large table without an index is very expensive.
 
 ### Q4
 
-**תיאור:** עובדים שעבדו לפחות 15 משמרות בשנת 2026: כמה משמרות עבדו, ובכמה חודשים שונים. השאילתא מפרקת את תאריך המשמרת לשנה ולחודש. מיועד למסך לוח המשמרות: זיהוי עובדים עם עומס עבודה גבוה.
+Employees who worked at least 15 shifts in 2026: how many shifts, and in how many different months. The query splits the date into year and month. It identifies employees with a high workload.
 
-#### Form A – JOIN + GROUP BY
+**Form A – JOIN + GROUP BY**
+
 ```sql
 SELECT e.full_name, d.name AS department,
        COUNT(*) AS shifts_2026,
@@ -614,7 +543,8 @@ ORDER BY shifts_2026 DESC, e.full_name;
 
 ![q4_a](DBProject_345470181_329240709_328300504/step%202/images/q4_a.png)
 
-#### Form B – correlated subqueries in SELECT and WHERE
+**Form B – correlated subqueries in SELECT and WHERE**
+
 ```sql
 SELECT e.full_name, d.name AS department,
        (SELECT COUNT(*)
@@ -636,23 +566,22 @@ ORDER BY shifts_2026 DESC, e.full_name;
 
 ![q4_b](DBProject_345470181_329240709_328300504/step%202/images/q4_b.png)
 
-#### Comparison
 | | Form A | Form B |
 |---|---|---|
 | Rows | 974 | 974 |
 | Time (pgAdmin) | 0.125 s | 1.504 s |
 
-**הסבר – מה ההבדל ומה יעיל יותר:**
+**What is the difference, and which is more efficient:**
 
-- **צורה A:** טבלת המשמרות (20,000 שורות) נסרקת **פעם אחת**. השורות מצורפות לעובדים, ו-GROUP BY סופר לכל עובד את המשמרות ואת החודשים השונים.
-- **צורה B:** יש שלוש תת-שאילתות מתואמות – שתיים ב-SELECT ואחת ב-WHERE. כל אחת מהן רצה **לכל עובד בנפרד** וסורקת את כל טבלת המשמרות, כלומר אלפי סריקות של הטבלה.
-- **מה עדיף:** צורה A – בערך פי 12 מהירה יותר. כשצריך כמה ערכים מצטברים מאותה טבלה, עדיף לחשב אותם יחד ב-JOIN ו-GROUP BY ולא בתת-שאילתא נפרדת לכל ערך.
+- **Form A:** the shift table (20,000 rows) is scanned **once**. The rows are joined to the employees, and GROUP BY counts the shifts and the months.
+- **Form B:** three correlated subqueries – two in SELECT and one in WHERE. Each one runs **separately for each employee** and scans the whole shift table, which means thousands of scans.
+- **Which is better:** Form A, about 12 times faster. When several aggregates come from the same table, compute them together with JOIN and GROUP BY.
 
 ## B2. Additional SELECT queries
 
 ### Q5
 
-**תיאור:** גיוסים לפי שנה: כמה עובדים גויסו בכל שנה, ומתוכם כמה במשרה מלאה וכמה במשרה חלקית. השאילתא מפרקת את תאריך הגיוס לשנה. מיועד למסך העובדים – דוח מגמות גיוס.
+Hires per year: how many employees were hired, and how many of them are full-time and part-time. The query extracts the year from the hire date.
 
 ```sql
 SELECT y.hire_year,
@@ -675,7 +604,7 @@ ORDER BY y.hire_year;
 
 ### Q6
 
-**תיאור:** עומס משמרות לפי חודש בשנת 2026: מספר המשמרות, מספר העובדים השונים שעבדו, ומספר משמרות הלילה בכל חודש. השאילתא מפרקת את תאריך המשמרת לשנה ולחודש. מיועד למסך לוח המשמרות.
+Shift load per month of 2026: number of shifts, number of different employees, and number of night shifts.
 
 ```sql
 SELECT m.month,
@@ -698,7 +627,7 @@ ORDER BY m.month;
 
 ### Q7
 
-**תיאור:** עובדים שהחוזה האחרון שלהם הסתיים ולא חודש: המחלקה, התפקיד, תאריך סיום החוזה (מפורק ליום ולחודש), כמה ימים העובד בלי חוזה, והשכר האחרון. מיועד למסך החוזים – רשימת עבודה לחידוש חוזים.
+Employees whose last contract ended and was not renewed: the end date (split into day and month), days without a contract, and the last salary. This is a work list for contract renewal.
 
 ```sql
 SELECT e.full_name, d.name AS department, p.title AS position,
@@ -722,7 +651,7 @@ ORDER BY days_without_contract DESC, e.full_name;
 
 ### Q8
 
-**תיאור:** לכל דרגת שכר: מספר העובדים, ממוצע השכר הנוכחי, ושנת הגיוס המוקדמת והמאוחרת. מיועד למסך התפקידים – בדיקה שהשכר בפועל מתאים לדרגה.
+For every pay grade: number of employees, average current salary, and the first and last hire year. It checks that the actual salaries match the grades.
 
 ```sql
 SELECT p.pay_grade,
@@ -744,11 +673,11 @@ ORDER BY p.pay_grade;
 
 ## B3. DELETE queries
 
-לכל שאילתא: צילום לפני (השורות שיימחקו), צילום של ההרצה, וצילום אחרי (אותה בדיקה מחזירה 0 שורות).
+For every query: the rows before, the run, and the same check after (0 rows).
 
 ### D1
 
-**תיאור:** מחיקת הסמכות שתוקפן פג לפני שנת 2020. אלה רשומות ישנות שכבר אינן רלוונטיות לעבודה השוטפת.
+Deletes certifications that expired before 2020 – old records that are no longer relevant. Result: `DELETE 323`
 
 ```sql
 DELETE FROM employee_certification
@@ -756,22 +685,18 @@ WHERE expired_on IS NOT NULL
   AND EXTRACT(YEAR FROM expired_on) < 2020;
 ```
 
-Result: `DELETE 323`
-
 | Before | Run | After |
 |---|---|---|
 | ![d1_before](DBProject_345470181_329240709_328300504/step%202/images/d1_before.png) | ![d1_run](DBProject_345470181_329240709_328300504/step%202/images/d1_run.png) | ![d1_after](DBProject_345470181_329240709_328300504/step%202/images/d1_after.png) |
 
 ### D2
 
-**תיאור:** מחיקת רשומות משמרות שעברה עליהן יותר משנה (ארכוב של לוח המשמרות).
+Deletes shift records older than one year (archiving the schedule). Result: `DELETE 423`
 
 ```sql
 DELETE FROM employee_shift
 WHERE work_date < CURRENT_DATE - 365;
 ```
-
-Result: `DELETE 423`
 
 | Before | Run | After |
 |---|---|---|
@@ -779,7 +704,7 @@ Result: `DELETE 423`
 
 ### D3
 
-**תיאור:** מחיקת משמרות "ערב קצר" של עובדי משרה חלקית מהחודש האחרון, בעקבות שינוי מדיניות: משמרות אלה לא ניתנות יותר לעובדי משרה חלקית.
+Deletes "Short Evening" shifts of part-time employees from the last month, after a policy change: these shifts are no longer given to part-time employees. Result: `DELETE 74`
 
 ```sql
 DELETE FROM employee_shift
@@ -788,19 +713,17 @@ WHERE work_date >= CURRENT_DATE - 30
   AND shift_id IN (SELECT shift_id FROM shift WHERE shift_name LIKE 'Short Evening%');
 ```
 
-Result: `DELETE 74`
-
 | Before | Run | After |
 |---|---|---|
 | ![d3_before](DBProject_345470181_329240709_328300504/step%202/images/d3_before.png) | ![d3_run](DBProject_345470181_329240709_328300504/step%202/images/d3_run.png) | ![d3_after](DBProject_345470181_329240709_328300504/step%202/images/d3_after.png) |
 
 ## B4. UPDATE queries
 
-לכל שאילתא: צילום לפני (השורות והערך שישתנה), צילום של ההרצה, וצילום אחרי (אותן שורות עם הערך החדש).
+For every query: the rows before, the run, and the same rows after with the new value.
 
 ### U1
 
-**תיאור:** העלאה של 5% בשכר לחוזים הפתוחים (בלי תאריך סיום) של עובדי משרה מלאה שגויסו לפני 2015 – תוספת ותק.
+A 5% seniority raise for the open contracts of full-time employees hired before 2015. Result: `UPDATE 120`
 
 ```sql
 UPDATE contract
@@ -812,15 +735,13 @@ WHERE end_date IS NULL
                         AND EXTRACT(YEAR FROM e.hire_date) < 2015);
 ```
 
-Result: `UPDATE 120`
-
 | Before | Run | After |
 |---|---|---|
 | ![u1_before](DBProject_345470181_329240709_328300504/step%202/images/u1_before.png) | ![u1_run](DBProject_345470181_329240709_328300504/step%202/images/u1_run.png) | ![u1_after](DBProject_345470181_329240709_328300504/step%202/images/u1_after.png) |
 
 ### U2
 
-**תיאור:** הארכה בשנתיים של הסמכות שהונפקו על ידי מגן דוד אדום ועומדות לפוג בשנה הקרובה (חידוש קבוצתי של ההסמכות).
+Extends by two years the certifications issued by Magen David Adom that expire in the next year (group renewal). Result: `UPDATE 12`
 
 ```sql
 UPDATE employee_certification
@@ -831,15 +752,13 @@ WHERE expired_on BETWEEN CURRENT_DATE AND CURRENT_DATE + 365
                            WHERE issuing_body = 'Magen David Adom');
 ```
 
-Result: `UPDATE 12`
-
 | Before | Run | After |
 |---|---|---|
 | ![u2_before](DBProject_345470181_329240709_328300504/step%202/images/u2_before.png) | ![u2_run](DBProject_345470181_329240709_328300504/step%202/images/u2_run.png) | ![u2_after](DBProject_345470181_329240709_328300504/step%202/images/u2_after.png) |
 
 ### U3
 
-**תיאור:** הגדלה של 10% בתקציב של מחלקות שיש בהן יותר מ-3 עובדים.
+Increases by 10% the budget of departments with more than 3 employees. Result: `UPDATE 61`
 
 ```sql
 UPDATE department
@@ -850,25 +769,21 @@ WHERE department_id IN (SELECT department_id
                         HAVING COUNT(*) > 3);
 ```
 
-Result: `UPDATE 61`
-
 | Before | Run | After |
 |---|---|---|
 | ![u3_before](DBProject_345470181_329240709_328300504/step%202/images/u3_before.png) | ![u3_run](DBProject_345470181_329240709_328300504/step%202/images/u3_run.png) | ![u3_after](DBProject_345470181_329240709_328300504/step%202/images/u3_after.png) |
 
 ## B5. Rollback and commit
 
-File: `RollbackCommit.sql`. הפקודה `BEGIN` פותחת טרנזקציה: השינויים בתוכה אינם קבועים עד שמבצעים `COMMIT`, ואפשר לבטל אותם עם `ROLLBACK`.
+Script: [`RollbackCommit.sql`](DBProject_345470181_329240709_328300504/step%202/RollbackCommit.sql). `BEGIN` opens a transaction: its changes are not permanent until `COMMIT`, and `ROLLBACK` cancels them.
 
-### Rollback
-עדכון התקציב והמיקום של מחלקה 1, ואז ביטול השינוי. אחרי ה-ROLLBACK המחלקה חוזרת בדיוק למצב שלפני העדכון.
+**Rollback** – we updated the budget and location of department 1 and cancelled the change. After the ROLLBACK the department is exactly as it was.
 
 | 1. Before | 2. After UPDATE | 3. After ROLLBACK |
 |---|---|---|
 | ![rollback_1_before](DBProject_345470181_329240709_328300504/step%202/images/rollback_1_before.png) | ![rollback_2_after_update](DBProject_345470181_329240709_328300504/step%202/images/rollback_2_after_update.png) | ![rollback_3_after_rollback](DBProject_345470181_329240709_328300504/step%202/images/rollback_3_after_rollback.png) |
 
-### Commit
-עדכון המיקום של מחלקה 2, ואז שמירת השינוי. אחרי ה-COMMIT המיקום החדש נשאר.
+**Commit** – we updated the location of department 2 and saved the change. After the COMMIT the new location stays.
 
 | 1. Before | 2. After UPDATE | 3. After COMMIT |
 |---|---|---|
@@ -876,56 +791,63 @@ File: `RollbackCommit.sql`. הפקודה `BEGIN` פותחת טרנזקציה: ה
 
 ## B6. Constraints
 
-File: `Constraints.sql`. שלושה אילוצים חדשים נוספו בעזרת `ALTER TABLE`. אחרי כל אילוץ ניסינו להכניס שורה שמפרה אותו, וקיבלנו שגיאה.
-
-| Constraint | Change (ALTER TABLE) | Motivation – why it is needed |
-|---|---|---|
-| `chk_employee_email` | `CHECK (email LIKE '_%@_%._%')` on `EMPLOYEE` | המייל משמש ליצירת קשר עם העובד. האילוץ מונע הכנסה של מייל בלי @ או בלי סיומת, שלא היה אפשר לשלוח אליו הודעות. |
-| `chk_employee_hire_date` | `CHECK (hire_date >= DATE '2000-01-01')` on `EMPLOYEE` | מערכת משאבי האנוש פועלת מאז שנת 2000, ולכן תאריך גיוס מוקדם יותר הוא בהכרח טעות הקלדה (למשל שנה לא נכונה). |
-| `chk_shift_time_format` | `CHECK (start_time LIKE '__:__' AND end_time LIKE '__:__')` on `SHIFT` | שעות המשמרת נשמרות כטקסט, ולכן בסיס הנתונים לא בודק אותן בעצמו. האילוץ מבטיח פורמט אחיד HH:MM, כדי שמיון והשוואה של שעות יעבדו נכון. |
+Script: [`Constraints.sql`](DBProject_345470181_329240709_328300504/step%202/Constraints.sql). Three constraints were added with `ALTER TABLE`. After each one we tried to insert a row that breaks it, and got an error.
 
 ### Constraint 1 – e-mail format
+
+The e-mail is used to contact the employee. The constraint rejects an address without `@` or without a suffix.
+
 ```sql
 ALTER TABLE employee ADD CONSTRAINT chk_employee_email CHECK (email LIKE '_%@_%._%');
 INSERT INTO employee (employee_id, full_name, email, hire_date, position_id, department_id)
 VALUES (5001, 'Test Employee', 'test.employee.hospital.co.il', '2024-01-01', 1, 1);
 -- ERROR: new row for relation "employee" violates check constraint "chk_employee_email"
 ```
+
 ![constraint1](DBProject_345470181_329240709_328300504/step%202/images/constraint1.png)
 
 ### Constraint 2 – hire date
+
+The HR system has been active since 2000, so an earlier hire date must be a typing error.
+
 ```sql
 ALTER TABLE employee ADD CONSTRAINT chk_employee_hire_date CHECK (hire_date >= DATE '2000-01-01');
 INSERT INTO employee (employee_id, full_name, email, hire_date, position_id, department_id)
 VALUES (5002, 'Test Employee', 'test5002@hospital.co.il', '1995-06-01', 1, 1);
 -- ERROR: new row for relation "employee" violates check constraint "chk_employee_hire_date"
 ```
+
 ![constraint2](DBProject_345470181_329240709_328300504/step%202/images/constraint2.png)
 
 ### Constraint 3 – shift time format
+
+Shift hours are stored as text, so the database does not check them by itself. The constraint guarantees one format, `HH:MM`, so sorting and comparing hours works correctly.
+
 ```sql
 ALTER TABLE shift ADD CONSTRAINT chk_shift_time_format CHECK (start_time LIKE '__:__' AND end_time LIKE '__:__');
 INSERT INTO shift (shift_id, shift_name, start_time, end_time)
 VALUES (501, 'Test Shift', '8am', '16:00');
 -- ERROR: new row for relation "shift" violates check constraint "chk_shift_time_format"
 ```
+
 ![constraint3](DBProject_345470181_329240709_328300504/step%202/images/constraint3.png)
 
 ## B7. Indexes
 
-File: `Index.sql`. לכל אינדקס הרצנו את אותה שאילתא עם `EXPLAIN ANALYZE` לפני יצירת האינדקס ואחריה, והשווינו את סוג הסריקה ואת Execution Time.
+Script: [`Index.sql`](DBProject_345470181_329240709_328300504/step%202/Index.sql). For each index we ran the same query with `EXPLAIN ANALYZE` before and after creating it.
 
-| Index | Query | Scan before | Scan after | Execution Time before | Execution Time after |
+| Index | Query | Scan before | Scan after | Time before | Time after |
 |---|---|---|---|---|---|
 | `idx_contract_employee` ON `contract(employee_id)` | the contracts of one employee | Seq Scan (19,979 rows removed by filter) | Index Scan | 1.175 ms | 0.099 ms |
 | `idx_contract_employee` | Q7 (correlated subquery on contracts) | Seq Scan in SubPlan, 1,486 loops | Index Scan in SubPlan | about 1,000 ms (pgAdmin: 1.010 s) | 9.222 ms |
-| `idx_employee_shift_employee` ON `employee_shift(employee_id)` | the shift schedule of one employee | Seq Scan (19,980 rows removed) | Index Scan | 1.957 ms | 0.216 ms |
+| `idx_employee_shift_employee` ON `employee_shift(employee_id)` | the shifts of one employee | Seq Scan (19,980 rows removed) | Index Scan | 1.957 ms | 0.216 ms |
 | `idx_emp_cert_expired` ON `employee_certification(expired_on)` | certifications expiring in 30 days | Seq Scan (1,988 rows removed) | Bitmap Index Scan | 0.671 ms | 0.336 ms |
 
 ### Index 1 – `contract(employee_id)`
-**מוטיבציה:** PostgreSQL יוצר אינדקס אוטומטית רק למפתח ראשי, לא למפתח זר. כמעט כל שאילתא על חוזים מחפשת את החוזים של עובד מסוים – למשל כדי למצוא את החוזה האחרון שלו (Q3, Q7, Q8).
 
-**תוצאה:** בלי אינדקס, PostgreSQL קורא את כל 20,000 החוזים (Seq Scan) כדי למצוא 21 חוזים של עובד אחד. עם האינדקס הוא מגיע ישירות ל-21 השורות (Index Scan) – פי 12 מהר יותר. ההשפעה הגדולה ביותר היא על Q7: תת-השאילתא המתואמת רצה 1,486 פעמים, ובכל פעם סרקה את כל הטבלה. עם האינדקס כל הרצה היא חיפוש קצר בעץ, והזמן ירד מכשנייה ל-9 מילישניות – פי 100 בערך.
+**Why:** PostgreSQL creates an index automatically for a primary key, but not for a foreign key. Almost every query on contracts looks for the contracts of one employee, for example to find the last one (Q3, Q7, Q8).
+
+**Result:** without the index PostgreSQL reads all 20,000 contracts to find the 21 contracts of one employee. With it, it goes straight to those rows – 12 times faster. The biggest effect is on Q7: the correlated subquery ran 1,486 times and scanned the whole table each time. Now every run is a short tree search, and the time dropped from about a second to 9 ms – about 100 times faster.
 
 | Before | After |
 |---|---|
@@ -933,163 +855,141 @@ File: `Index.sql`. לכל אינדקס הרצנו את אותה שאילתא ע�
 | ![index1b_before](DBProject_345470181_329240709_328300504/step%202/images/index1b_before.png) | ![index1b_after](DBProject_345470181_329240709_328300504/step%202/images/index1b_after.png) |
 
 ### Index 2 – `employee_shift(employee_id)`
-**מוטיבציה:** המפתח הראשי של הטבלה הוא `(work_date, shift_id, employee_id)` ומתחיל ב-`work_date`. לכן הוא לא עוזר בחיפוש לפי עובד – כמו ספר טלפונים שממוין לפי שם משפחה ולא עוזר לחפש לפי שם פרטי. הצגת לוח המשמרות של עובד היא פעולה נפוצה במסך המשמרות.
 
-**תוצאה:** Seq Scan על 20,000 שורות הוחלף ב-Index Scan שמגיע ישירות ל-20 המשמרות של העובד: 1.957 ms לעומת 0.216 ms, בערך פי 9 מהר יותר.
+**Why:** the primary key is `(work_date, shift_id, employee_id)` and starts with `work_date`, so it does not help to search by employee – like a phone book sorted by last name when you only know the first name ([Multicolumn Indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html)). Showing the schedule of one employee is a common action.
+
+**Result:** the Seq Scan of 20,000 rows became an Index Scan that goes straight to the 20 shifts of the employee – about 9 times faster.
 
 | Before | After |
 |---|---|
 | ![index2_before](DBProject_345470181_329240709_328300504/step%202/images/index2_before.png) | ![index2_after](DBProject_345470181_329240709_328300504/step%202/images/index2_after.png) |
 
 ### Index 3 – `employee_certification(expired_on)`
-**מוטיבציה:** מחלקת משאבי האנוש בודקת באופן קבוע אילו הסמכות עומדות לפוג בקרוב (טווח תאריכים קטן), למשל בשאילתא Q1.
 
-**תוצאה:** PostgreSQL השתמש באינדקס (Bitmap Index Scan) במקום לקרוא את כל הטבלה, והזמן ירד מ-0.671 ms ל-0.336 ms – פי 2 בערך. השיפור קטן יותר מאשר באינדקסים האחרים, כי בטבלה יש רק כ-2,000 שורות, ולכן גם סריקה מלאה שלה מהירה. ככל שהטבלה תגדל, היתרון של האינדקס יגדל.
+**Why:** HR regularly checks which certifications expire soon (a small date range), for example in Q1.
+
+**Result:** PostgreSQL used the index (Bitmap Index Scan), and the time was cut in half. The gain is smaller because the table has only about 2,000 rows, so a full scan is also fast. It will grow with the table.
 
 | Before | After |
 |---|---|
-| ![index3_before](DBProject_345470181_329240709_328300504/step%202/images/index3_before.png) | ![index3_after](DBProject_345470181_329240709_328300504/step%202/images/index3_after.png)
+| ![index3_before](DBProject_345470181_329240709_328300504/step%202/images/index3_before.png) | ![index3_after](DBProject_345470181_329240709_328300504/step%202/images/index3_after.png) |
 
-**מחיר האינדקסים:** כל אינדקס תופס מקום בדיסק ומאט מעט פעולות INSERT, UPDATE ו-DELETE, כי גם האינדקס צריך להתעדכן. לכן בחרנו רק עמודות שמשמשות בחיפושים נפוצים, ולא יצרנו אינדקס מיותר על `work_date` – המפתח הראשי של `employee_shift` כבר מתחיל בעמודה הזאת.
+**The price of indexes:** every index takes disk space and slightly slows INSERT, UPDATE and DELETE, because the index must be updated too. So we indexed only columns that are searched often, and did not index `work_date` – the primary key of `employee_shift` already starts with it.
 
 ## B8. Backup 2
 
-גיבוי מעודכן אחרי כל השינויים של שלב ב (המחיקות, העדכונים, האילוצים והאינדקסים), בשיטת שורת הפקודה (`pg_dump`). קובץ: `step 2/backup/backup2_2026-11-23.sql`. הבדיקה מראה שהגיבוי כולל את שלושת האילוצים החדשים ואת שלושת האינדקסים.
+**Backup file: [`backup2_2026-11-23.sql`](DBProject_345470181_329240709_328300504/step%202/backup/backup2_2026-11-23.sql)** – made with `pg_dump` after all the changes of Stage B (deletes, updates, constraints and indexes). The check shows that it includes the three new constraints and the three indexes.
 
 ![backup2](DBProject_345470181_329240709_328300504/step%202/images/backup2.png)
-
 
 ---
 
 # Stage C – Integration (method B: foreign tables) and views
 
-שיטת האינטגרציה: **ב׳ – Foreign Tables**. שני בסיסי הנתונים נשארים נפרדים. מסד ה-HR שלנו קורא את טבלאות המעבדה ישירות מהמסד שלהן בעזרת `postgres_fdw`, והקשר בין שתי המערכות נשמר ב**טבלאות מקשרות** במסד שלנו. אף טבלה קיימת לא נמחקה ולא נוצרה מחדש.
+The two databases stay separate. Our HR database reads the lab tables directly from the lab database with `postgres_fdw`, and the connection between the systems is kept in **link tables** on our side. No existing table was dropped or created again.
 
-## Table of contents (Stage C)
-1. [The system we received](#c1-the-system-we-received)
-2. [DSD of the received system](#c2-dsd-of-the-received-system)
-3. [Reverse engineering – from the DSD to the ERD](#c3-reverse-engineering--from-the-dsd-to-the-erd)
-4. [The two ERDs](#c4-the-two-erds)
-5. [Integrated ERD and design decisions](#c5-integrated-erd-and-design-decisions)
-6. [Integrate.sql – building the integrated database](#c6-integratesql--building-the-integrated-database)
-7. [Integrated DSD](#c7-integrated-dsd)
-8. [Checking the data](#c8-checking-the-data)
-9. [Stage B queries on the integrated database](#c9-stage-b-queries-on-the-integrated-database)
-10. [Views](#c10-views)
-11. [Backup 3](#c11-backup-3)
-12. [Running Stage C](#c12-running-stage-c)
-13. [Files and known limitations](#c13-files-and-known-limitations)
-
-Files in the `step 3` folder: `Integrate.sql`, `Views.sql`, `LabReadOnlyUser.sql`, `Verify.sql`, `backup3.sql`, `docker-compose.stage3.yml`, `diagrams/` (ERDPlus files and PNG), `images/` (outputs), `outputs/` (the full text output of every script), `lab_source/backup2.dump` (the backup we received).
+Scripts: [`Integrate.sql`](DBProject_345470181_329240709_328300504/step%203/Integrate.sql) · [`Views.sql`](DBProject_345470181_329240709_328300504/step%203/Views.sql) · [`LabReadOnlyUser.sql`](DBProject_345470181_329240709_328300504/step%203/LabReadOnlyUser.sql) · [`Verify.sql`](DBProject_345470181_329240709_328300504/step%203/Verify.sql) · Backup: [`backup3.sql`](DBProject_345470181_329240709_328300504/step%203/backup3.sql) · [diagrams](DBProject_345470181_329240709_328300504/step%203/diagrams) · [full outputs](DBProject_345470181_329240709_328300504/step%203/outputs)
 
 ## C1. The system we received
 
-קיבלנו את מערכת **Hospital Lab Management** – מעבדת בית החולים (הריפו `DBProject07875`), כגיבוי `backup2.dump`: גיבוי PostgreSQL 17 בפורמט custom של בסיס הנתונים `hospital`, כולל הנתונים, האילוצים והאינדקסים של שלב ב׳ שלהם.
+We received **Hospital Lab Management** (repository `DBProject07875`) as [`backup2.dump`](DBProject_345470181_329240709_328300504/step%203/lab_source/backup2.dump): a PostgreSQL 17 custom-format backup of the database `hospital`, with its data, constraints and indexes.
 
 | Table | Rows | Meaning |
 |-|-|-|
-| `patient` | 2,000 | מטופלים של המעבדה |
-| `lab_technician` | 500 | טכנאי מעבדה (5 התמחויות) |
-| `lab_order` | 20,000 | הזמנת בדיקות: מטופל, טכנאי אחראי, עדיפות, סטטוס, המחלקה המזמינה |
-| `lab_test` | 500 | קטלוג הבדיקות ומחירן |
-| `contains` | 40,000 | אילו בדיקות יש בכל הזמנה, הסטטוס והתוצאה של כל בדיקה |
+| `patient` | 2,000 | Patients of the lab |
+| `lab_technician` | 500 | Lab technicians (5 specialties) |
+| `lab_order` | 20,000 | An order of tests: patient, technician in charge, priority, status, requesting department |
+| `lab_test` | 500 | The catalog of tests and their prices |
+| `contains` | 40,000 | Which tests are in each order, with the status and result of each test |
 
-את מבנה הטבלאות קראנו מתוך הגיבוי עצמו: `pg_restore --schema-only backup2.dump` מחזיר את כל פקודות `CREATE TABLE`, המפתחות הראשיים, המפתחות הזרים, אילוצי ה-`CHECK` (`priority` בין 1 ל-3, `active` הוא 0 או 1, `standard_price >= 0`) והאינדקסים.
+We read the structure from the backup itself: `pg_restore --schema-only backup2.dump` returns all the `CREATE TABLE` commands, keys, `CHECK` constraints (`priority` between 1 and 3, `active` is 0 or 1, `standard_price >= 0`) and indexes.
 
 ## C2. DSD of the received system
 
 ![Lab DSD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_DSD.png)
 
-קובץ ERDPlus: `step 3/diagrams/Lab_DSD.erdplus`.
+ERDPlus file: [`Lab_DSD.erdplus`](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_DSD.erdplus)
 
 ## C3. Reverse engineering – from the DSD to the ERD
 
-בשלב א׳ הפכנו ERD לסכמה רלציונית. כאן הולכים בכיוון ההפוך: מתחילים מהטבלאות, ובכל צעד שואלים "איזה כלל המרה יצר את הטבלה הזאת?". הכללים הפוכים לכללי ההמרה הרגילים.
+In Stage A we turned an ERD into a relational schema. Here we go the other way: for each table we ask which conversion rule created it.
 
-### האלגוריתם
+**The algorithm.** Input: the tables with their columns, keys and constraints. Output: an ERD.
 
-**קלט:** רשימת הטבלאות, ולכל טבלה: עמודות, `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`, `CHECK`. **פלט:** ERD (ישויות, תכונות, קשרים וריבוי).
+1. **Classify every table by its primary key:**
+   1. The PK contains no foreign key → **strong entity**.
+   2. The whole PK is a foreign key to one other table → **sub-entity (ISA)** of that table, or a 1:1 extension of it.
+   3. The PK is a foreign key plus a column of its own → **weak entity**. The extra column is the partial key.
+   4. The PK is made **only** of foreign keys to two or more tables → not an entity but an **M:N relationship**. The other columns are attributes of the relationship.
+2. **Attributes:** every column that is not a foreign key is an attribute. The PK is the key attribute, a column that allows `NULL` is optional, and `UNIQUE` is a candidate key.
+3. **1:N relationships:** every foreign key outside the PK is a 1:N relationship. The table that holds it is the N side.
+   - A `NOT NULL` foreign key means exactly one partner, `(1,1)`; a nullable one means `(0,1)`.
+   - A foreign key that is also `UNIQUE` means a **1:1** relationship.
+   - The schema does not tell the minimum on the N side (0 or 1). We decide it by the data and the meaning.
+4. **Names:** every relationship gets a verb (`places`, `handles`, `contains`).
+5. **Hidden relationships:** columns that look like a key of something else but have no foreign key. They stay regular attributes, and are the first candidates for the integration.
+6. **Check against the data:** `NOT EXISTS` queries that look for rows without a partner confirm or correct the minimum we chose.
 
-1. **סיווג כל טבלה לפי המפתח הראשי שלה:**
-   1. ה-PK לא מכיל אף מפתח זר ← **ישות חזקה** (Regular entity).
-   2. ה-PK הוא כולו מפתח זר לטבלה אחת אחרת ← **תת-ישות (ISA)** של הטבלה שאליה הוא מצביע, או הרחבה 1:1 שלה.
-   3. ה-PK מורכב ממפתח זר ועוד עמודה משלו ← **ישות חלשה**. העמודה הנוספת היא המפתח החלקי, והקשר לבעלים הוא קשר מזהה.
-   4. ה-PK מורכב **רק** ממפתחות זרים לשתי טבלאות (או יותר) ← זו לא ישות אלא **קשר M:N**. שאר העמודות של הטבלה הן **תכונות של הקשר**.
-2. **תכונות:** כל עמודה שאינה מפתח זר היא תכונה של הישות (או של הקשר, בטבלת קשר). עמודת ה-PK היא תכונת מפתח (קו תחתון). עמודה שמותרת בה `NULL` היא תכונה אופציונלית. `UNIQUE` הוא מפתח מועמד. `CHECK` מתאר את התחום של התכונה ונרשם בתיעוד.
-3. **קשרים 1:N:** כל מפתח זר שאינו חלק מה-PK הוא קשר 1:N. הטבלה שמכילה את המפתח הזר היא צד ה-N, והטבלה שאליה הוא מצביע היא צד ה-1.
-   - מפתח זר `NOT NULL` ← כל שורה חייבת שותף אחד בדיוק: `(1,1)` בצד ה-1.
-   - מפתח זר שמותר בו `NULL` ← `(0,1)`.
-   - מפתח זר שהוא גם `UNIQUE` ← קשר **1:1**.
-   - הריבוי המינימלי בצד ה-N (0 או 1) לא נקבע מהסכמה. בודקים אותו לפי הנתונים ולפי משמעות המערכת.
-4. **שמות לקשרים:** כל קשר מקבל פועל שמתאר את משמעותו (`places`, `handles`, `contains`).
-5. **חיפוש קשרים "נסתרים":** עמודות שנראות כמו מפתח של משהו אחר אבל אין עליהן מפתח זר. ב-ERD של המערכת שקיבלנו הן נשארות תכונות רגילות, אבל הן המועמדות הראשונות לקשרים באינטגרציה.
-6. **בדיקה מול הנתונים:** שאילתות `NOT EXISTS` שבודקות אם יש שורות בלי שותף (למשל מטופל בלי הזמנות). התוצאה מאשרת או מתקנת את הריבוי המינימלי שבחרנו.
-
-### הפעלת האלגוריתם על מערכת המעבדה
+**Running it on the lab system:**
 
 | Table | PK | Rule | Result in the ERD |
 |-|-|-|-|
-| `patient` | `patient_id` | 1.1 – no FK in the PK | entity `patient`; `phone`, `insurance_provider` are optional |
+| `patient` | `patient_id` | 1.1 | entity `patient`; `phone`, `insurance_provider` are optional |
 | `lab_technician` | `technician_id` | 1.1 | entity `lab_technician`; `employee_id`, `specialty` are optional |
 | `lab_test` | `test_id` | 1.1 | entity `lab_test`; `standard_price` is optional |
 | `lab_order` | `order_id` | 1.1 | entity `lab_order`, plus two FKs outside the PK (step 3) |
-| `contains` | `(order_id, test_id)` | 1.4 – the PK is two FKs only | **M:N relationship** `contains` between `lab_order` and `lab_test`, with the attributes `test_status`, `result_summary` |
+| `contains` | `(order_id, test_id)` | 1.4 | **M:N relationship** between `lab_order` and `lab_test`, with the attributes `test_status`, `result_summary` |
 
-- `lab_order.patient_id` – מפתח זר `NOT NULL` ← קשר `places`: מטופל `(1,1)` – הזמנות `(0,N)`.
-- `lab_order.technician_id` – מפתח זר `NOT NULL` ← קשר `handles`: טכנאי `(1,1)` – הזמנות `(0,N)`.
-- `contains` ← הזמנה מכילה `(1,N)` בדיקות. בחרנו מינימום 1 כי הזמנה ריקה חסרת משמעות. בדיקה יכולה להופיע ב-`(0,N)` הזמנות, כי בדיקה חדשה בקטלוג עדיין לא הוזמנה.
-- **בדיקה מול הנתונים (שלב 6):** אין מטופל בלי הזמנה, אין טכנאי בלי הזמנה, אין הזמנה בלי בדיקות, ואין בדיקה שאף פעם לא הוזמנה (כל הבדיקות החזירו 0). זה תואם את הריבוי שבחרנו.
-- **קשרים נסתרים (שלב 5):** `lab_technician.employee_id` הוא מספר עובד בלי מפתח זר – הפניה למערכת כוח אדם, כלומר אלינו. `lab_order.requested_department` הוא שם מחלקה כטקסט חופשי – הפניה למחלקה של בית החולים. שתי העמודות האלה הן הבסיס לאינטגרציה.
+- `lab_order.patient_id` is a `NOT NULL` FK → relationship `places`: patient `(1,1)` – orders `(0,N)`.
+- `lab_order.technician_id` is a `NOT NULL` FK → relationship `handles`: technician `(1,1)` – orders `(0,N)`.
+- `contains`: an order contains `(1,N)` tests, because an empty order has no meaning. A test appears in `(0,N)` orders, because a new test in the catalog was not ordered yet.
+- **Step 6:** there is no patient or technician without an order, no order without tests, and no test that was never ordered. This fits the cardinalities we chose.
+- **Step 5:** `lab_technician.employee_id` is an employee number without a foreign key – a reference to a personnel system, which is ours. `lab_order.requested_department` is a department name as free text. These two columns are the basis of the integration.
 
 ![Lab ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.png)
 
-קובץ ERDPlus: `step 3/diagrams/Lab_ERD.erdplus`.
+ERDPlus file: [`Lab_ERD.erdplus`](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.erdplus)
 
 ## C4. The two ERDs
 
-| ERD שלנו – HR (שלב א׳) | ERD של המערכת שקיבלנו – Lab |
+| Our ERD – HR (Stage A) | The ERD we received – Lab |
 |-|-|
-| ![HR ERD](DBProject_345470181_329240709_328300504/step%201/ERD.png) | ![Lab ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.png) |
+| ![HR ERD](DBProject_345470181_329240709_328300504/step%201/images/ERDPLUS.png) | ![Lab ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Lab_ERD.png) |
 
 ## C5. Integrated ERD and design decisions
 
 ![Integrated ERD](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_ERD.png)
 
-קובץ ERDPlus: `step 3/diagrams/Integrated_ERD.erdplus`. ה-ERD המשולב נבנה על הקובץ שלנו משלב א׳ (אותן ישויות ואותו מבנה). נוספו ישויות המעבדה, שני קשרים חדשים (באדום) והתכונה `department_type`. כדי שהקווים החדשים לא יחצו תכונות, הוזזו מעט ארבע תכונות של `employee` ו-`department`, בלי שינוי במודל.
-
-### Design decisions
+ERDPlus file: [`Integrated_ERD.erdplus`](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_ERD.erdplus). It is built on our Stage A ERD. We added the lab entities, two new relationships (in red) and the attribute `department_type`.
 
 | Decision | Reason |
 |-|-|
-| **שיטה ב׳: שני מסדים נפרדים + `postgres_fdw`**. מסד ה-HR הוא הצד המקומי, ומסד המעבדה הוא הצד המרוחק. | המעבדה נשארת הבעלים של הנתונים שלה. אין העתקה ואין שתי גרסאות של אותו נתון. כל שאילתא שלנו רואה את המצב העדכני במעבדה. |
-| **קריאה בלבד:** השרת הזר מוגדר `updatable 'false'`, והחיבור נעשה עם המשתמש `lab_reader` שיש לו רק `SELECT`. | HR צריך לקרוא את נתוני המעבדה, לא לשנות אותם. שתי שכבות הגנה – בצד שלנו ובצד שלהם. |
-| טבלאות המעבדה מיובאות לסכמה נפרדת בשם **`lab`** (`lab.lab_order` וכו׳). | אין התנגשות בשמות, ותמיד ברור מאיזו מערכת מגיעה כל טבלה. |
-| **קשר חדש `works_as`: `employee` `(1,1)` – `lab_technician` `(0,1)`.** | כל טכנאי מעבדה הוא עובד של בית החולים. עובד יכול להיות טכנאי אחד לכל היותר, ורוב העובדים אינם טכנאים. העמודה `employee_id` שכבר קיימת אצלם היא בדיוק ההפניה הזאת. |
-| `works_as` ממומש בטבלה מקשרת **`employee_lab_technician`**: `employee_id` הוא PK ו-FK לעובד, ו-`technician_id` הוא `UNIQUE`. תכונת הקשר: `linked_on`. | PostgreSQL לא מאפשר `FOREIGN KEY` לטבלה במסד אחר. לכן הצד שלנו נאכף ב-FK רגיל, והצד המרוחק נאכף ב**טריגר**. הטריגר בודק שהטכנאי קיים במעבדה, שהמעבדה רשמה לו את אותו מספר עובד, ושהשם זהה בשתי המערכות. |
-| **קליטת 500 הטכנאים כעובדי HR** עם `employee_id` שהמעבדה כבר שמרה (5001–5500). | המספרים האלה לא היו קיימים אצלנו. החלופה – לשייך את הטכנאים לעובדים הקיימים 1–1000 – נדחתה: השמות לא מתאימים (למשל "Uri Levi" מול "Reinhold Jayne"), והשיוך היה שרירותי. כך מספר העובד זהה בשתי המערכות. |
-| **קשר חדש `requests`: `department` `(0,1)` – `lab_order` `(0,N)`.** | כל הזמנה מגיעה ממחלקה של בית החולים. ההשתתפות של ההזמנה אופציונלית, כי ב-1,787 הזמנות המחלקה ריקה (`NULL`). |
-| `requests` ממומש בטבלה מקשרת **`lab_department_map`**: שם המחלקה כפי שהמעבדה רושמת אותו ← `department_id` שלנו. | בקשר 1:N רגיל המפתח הזר היה עובר לצד ה-N (`lab_order`), אבל זו טבלה במסד אחר שאנחנו לא משנים. במקום זה הטבלה מתרגמת את הטקסט החופשי למחלקה אמיתית, וכמה שמות יכולים להצביע על אותה מחלקה. |
-| **7 מחלקות חדשות:** `Laboratory`, ומחלקה קלינית לכל שם שמופיע בהזמנות (Cardiology, Emergency, Internal Medicine, Orthopedics, Pediatrics, Surgery). | ב-HR היו רק 500 מחלקות מנהלתיות ("Department N"). רשימת המחלקות הקליניות נשלפה מנתוני המעבדה ולא הוקלדה ידנית. |
-| **תכונה חדשה `department.department_type`** (`Administrative` / `Clinical` / `Laboratory`), נוספה ב-`ALTER TABLE`, ברירת מחדל `Administrative`. | ה-ERD המשולב מבחין בין מחלקות מנהלתיות, מחלקות קליניות ששולחות הזמנות, והמעבדה עצמה. 500 המחלקות הקיימות קיבלו את ערך ברירת המחדל. |
-| **5 תפקידים חדשים** `Lab Technician - <specialty>`, דרגת שכר 6. | תפקיד לכל התמחות במעבדה. דרגה 6 היא דרגה של תפקיד מקצועי (Analyst) בטבלת התפקידים שלנו. |
-| ערכים ש-HR מחייב אבל המעבדה לא יודעת: `hire_date` = תאריך ההזמנה הראשונה של הטכנאי; `email` בתבנית שלנו `first.last<id>@hospital.co.il`; למחלקות החדשות `location = 'Main Hospital Building'`, `budget = 0`. | התאריך המוקדם ביותר שבו המעבדה מראה שהעובד עבד. התקציב 0 פירושו "עדיין לא הוקצה". ערכים אלה ברורים ומתועדים, ו-HR יעדכן אותם. |
-| **לא נוצרו לטכנאים שורות ב-`fulltime_employee` / `parttime_employee`, וגם לא חוזים.** | המעבדה לא יודעת אם טכנאי עובד במשרה מלאה או חלקית, ומה השכר שלו. לא המצאנו נתונים כאלה. ה-ISA אצלנו לא נאכף ב-SQL (ראו שלב א׳), ולכן אין שגיאה. |
-| `patient`, `lab_test` ו-`contains` נשארים של המעבדה בלבד. `contract`, `certification`, `shift` נשארים של HR בלבד. | אין להם מקבילה בצד השני. מטופלים אינם חלק ממערכת כוח האדם. |
-| העמודה `lab_technician.employee_id` נשארת במעבדה. | אנחנו לא משנים טבלאות של מערכת אחרת. הטריגר מוודא שהיא תמיד תואמת את הטבלה המקשרת. |
+| **Method B: two separate databases + `postgres_fdw`.** HR is the local side, the lab is the remote side. | The lab stays the owner of its data. Nothing is copied, so there are no two versions of the same data, and every query sees the current state of the lab. |
+| **Read only:** the foreign server is `updatable 'false'`, and we connect as `lab_reader`, who has only `SELECT`. | HR needs to read the lab data, not change it. There is protection on both sides. |
+| The lab tables are imported into a separate schema, **`lab`**. | No name conflicts, and it is always clear which system a table comes from. |
+| **New relationship `works_as`:** `employee` `(1,1)` – `lab_technician` `(0,1)`. | Every technician is a hospital employee. An employee is at most one technician, and most are not technicians. |
+| `works_as` is the link table **`employee_lab_technician`**: `employee_id` is PK and FK, `technician_id` is `UNIQUE`, and `linked_on` is an attribute of the relationship. | PostgreSQL does not allow a `FOREIGN KEY` to a table in another database. Our side is enforced by a regular FK, and the remote side by a **trigger**: the technician must exist in the lab, with the same employee number and the same name. |
+| **The 500 technicians were added as HR employees**, with the `employee_id` the lab already had (5001–5500). | These numbers did not exist in our system. Matching the technicians to existing employees 1–1000 was rejected: the names do not fit, so it would be arbitrary. |
+| **New relationship `requests`:** `department` `(0,1)` – `lab_order` `(0,N)`. | Every order comes from a department. It is optional for the order, because the department is `NULL` in 1,787 orders. |
+| `requests` is the link table **`lab_department_map`**: the department name as the lab writes it → our `department_id`. | Normally the FK would be in `lab_order`, but that table is in a database we do not change. The table translates the free text to a real department, and several names can point to the same one. |
+| **7 new departments:** `Laboratory`, and a clinical department for each name in the orders (Cardiology, Emergency, Internal Medicine, Orthopedics, Pediatrics, Surgery). | HR had only 500 administrative departments. The list was read from the lab data, not typed by hand. |
+| **New attribute `department.department_type`** (`Administrative` / `Clinical` / `Laboratory`), added with `ALTER TABLE`. | It separates administrative departments, clinical departments that send orders, and the lab itself. The 500 existing departments got the default, `Administrative`. |
+| **5 new positions** `Lab Technician - <specialty>`, pay grade 6. | One position for each lab specialty. Grade 6 is a professional grade in our position table. |
+| Values that HR requires and the lab does not have: `hire_date` = the first order of the technician; `email` in our format; new departments have `location = 'Main Hospital Building'` and `budget = 0`. | The first order is the earliest date the lab shows the person working. Budget 0 means "not assigned yet". |
+| **No full-time / part-time rows and no contracts** were created for the technicians. | The lab does not know the employment type or salary, and we did not invent data. HR completes it in Stage D. |
+| `patient`, `lab_test`, `contains` stay only in the lab; `contract`, `certification`, `shift` stay only in HR. | They have no equivalent on the other side. |
 
 ## C6. Integrate.sql – building the integrated database
 
-הקובץ רץ **פעם אחת** על מסד ה-HR, בתוך טרנזקציה אחת (`BEGIN ... COMMIT`), כך שבמקרה של שגיאה שום דבר לא נשמר. לפני כן מריצים במסד המעבדה את `LabReadOnlyUser.sql`, שיוצר את המשתמש `lab_reader` עם הרשאת `SELECT` בלבד.
+[`Integrate.sql`](DBProject_345470181_329240709_328300504/step%203/Integrate.sql) runs **once** on the HR database, in one transaction, so nothing is saved if there is an error. Before it, [`LabReadOnlyUser.sql`](DBProject_345470181_329240709_328300504/step%203/LabReadOnlyUser.sql) runs on the lab database and creates the user `lab_reader`.
 
 | Part | Commands | What it does |
 |-|-|-|
-| 1 | `CREATE EXTENSION postgres_fdw`<br>`CREATE SERVER lab_server ... OPTIONS (host 'lab_db', dbname 'hospital', updatable 'false')`<br>`CREATE USER MAPPING ... (user 'lab_reader', password ...)` | החיבור למסד המעבדה: איפה הוא נמצא, ובאיזה משתמש מתחברים. הסיסמה לא נשמרת ב-Git (בקובץ יש `REPLACE_WITH_LAB_READER_PASSWORD`). |
-| 2 | `CREATE SCHEMA lab`<br>`IMPORT FOREIGN SCHEMA public LIMIT TO (...) FROM SERVER lab_server INTO lab` | יוצר 5 Foreign Tables. נוצרות רק **הגדרות** הטבלאות; השורות נשארות במסד המעבדה ונקראות בכל שאילתא. |
-| 3 | `ALTER TABLE department ADD COLUMN department_type ...`<br>`ALTER TABLE department ADD CONSTRAINT chk_department_type CHECK (...)` | שינוי טבלה קיימת לפי ה-ERD המשולב, בלי ליצור אותה מחדש. |
-| 4 | `CREATE TABLE employee_lab_technician`<br>`CREATE TABLE lab_department_map`<br>`CREATE FUNCTION check_employee_lab_technician()` + `CREATE TRIGGER` | שתי הטבלאות המקשרות, והטריגר שמחליף את המפתח הזר שלא ניתן ליצור בין שני מסדים. |
-| 5 | `INSERT ... SELECT ... FROM lab.lab_order / lab.lab_technician` | הנתונים: 7 מחלקות, 6 שורות מיפוי, 5 תפקידים, 500 עובדים ו-500 קישורים. **כל הערכים נשלפים ממסד המעבדה דרך ה-Foreign Tables** – לא הוקלדו ידנית. כל קישור נבדק בטריגר בזמן ההכנסה. |
-
-הרצה:
+| 1 | `CREATE EXTENSION postgres_fdw`<br>`CREATE SERVER lab_server ...`<br>`CREATE USER MAPPING ...` | The connection to the lab database: where it is, and with which user. The password is not in Git (the file has `REPLACE_WITH_LAB_READER_PASSWORD`). |
+| 2 | `CREATE SCHEMA lab`<br>`IMPORT FOREIGN SCHEMA public LIMIT TO (...)` | Creates 5 foreign tables. Only the **definitions** are created; the rows stay in the lab database. |
+| 3 | `ALTER TABLE department ADD COLUMN department_type ...` and its `CHECK` | Changes an existing table without creating it again. |
+| 4 | `CREATE TABLE employee_lab_technician`<br>`CREATE TABLE lab_department_map`<br>`CREATE FUNCTION` + `CREATE TRIGGER` | The two link tables, and the trigger that replaces the foreign key between the databases. |
+| 5 | `INSERT ... SELECT ... FROM lab.*` | The data: 7 departments, 6 mapping rows, 5 positions, 500 employees and 500 links, **all read from the lab through the foreign tables**. The trigger checks every link. |
 
 ![Integrate.sql run](DBProject_345470181_329240709_328300504/step%203/images/01_Integrate_Run.png)
 
@@ -1097,44 +997,56 @@ Files in the `step 3` folder: `Integrate.sql`, `Views.sql`, `LabReadOnlyUser.sql
 
 ![Integrated DSD](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_DSD.png)
 
-קובץ ERDPlus: `step 3/diagrams/Integrated_DSD.erdplus`. בכחול – טבלאות ה-HR הקיימות. באדום – שתי הטבלאות המקשרות ועמודה שנוספה ב-`ALTER TABLE`. בירוק – ה-Foreign Tables של המעבדה. החצים המקווקוים הם הפניות בין שני המסדים, שנבדקות בטריגר וב-`Verify.sql` ולא ב-`FOREIGN KEY`. ב-ERDPlus אין קו מקווקו, ולכן שם ההפניה `technician_id` מופיעה כמפתח זר רגיל.
+ERDPlus file: [`Integrated_DSD.erdplus`](DBProject_345470181_329240709_328300504/step%203/diagrams/Integrated_DSD.erdplus). Blue – existing HR tables. Red – the two link tables and the column added with `ALTER TABLE`. Green – the foreign tables of the lab. The dashed arrows are references between the two databases, checked by the trigger and by `Verify.sql`. ERDPlus has no dashed line, so there `technician_id` appears as a regular foreign key.
 
 ## C8. Checking the data
 
-`Verify.sql` בודק שבכל טבלה יש נתונים, שאין קישורים שבורים בין שני המסדים, ושהטריגר וההגנה על קריאה בלבד עובדים.
+[`Verify.sql`](DBProject_345470181_329240709_328300504/step%203/Verify.sql) checks the data, the links between the databases, the trigger and the read-only protection.
 
-**בכל 17 הטבלאות יש נתונים** – 10 טבלאות HR, 2 טבלאות מקשרות ו-5 טבלאות מעבדה:
+**All 17 tables have data** – 10 HR tables, 2 link tables and 5 lab tables:
 
 ![Row counts](DBProject_345470181_329240709_328300504/step%203/images/02_Verify_RowCounts.png)
 
-**המחלקות החדשות, ו-0 קישורים שבורים** (כל טכנאי מקושר לעובד, כל שם מחלקה בהזמנות ממופה, והשמות זהים בשתי המערכות):
+**The new departments, and 0 broken links:**
 
 ![Broken links](DBProject_345470181_329240709_328300504/step%203/images/03_Verify_DepartmentTypes_BrokenLinks.png)
 
-**הטריגר דוחה קישור שגוי, ואי אפשר לשנות את נתוני המעבדה** (כל הבדיקות בתוך טרנזקציה שמסתיימת ב-`ROLLBACK`):
+**The trigger rejects a wrong link, and the lab data cannot be changed** (all inside a transaction that ends with `ROLLBACK`):
 
 ![Trigger and read-only](DBProject_345470181_329240709_328300504/step%203/images/04_Verify_Trigger_ReadOnly.png)
 
 ## C9. Stage B queries on the integrated database
 
-הרצנו את כל שאילתות ה-`SELECT` של שלב ב׳ (`step 2/Queries.sql`, Q1–Q8, כולל שתי הצורות של Q1–Q4) על המסד המשולב. להשוואה הרצנו אותן גם על עותק נקי של מסד ה-HR, ששוחזר מגיבוי שלב ב׳ לפני האינטגרציה. **כל השאילתות רצות בלי שגיאות**. הפלט המלא: `step 3/outputs/03_StageB_Queries_on_integrated_DB.txt`.
+We ran all the Stage B `SELECT` queries (Q1–Q8, both forms) on the integrated database, and on a clean copy of the HR database from before the integration. **They all run without errors.** Full output: [`03_StageB_Queries_on_integrated_DB.txt`](DBProject_345470181_329240709_328300504/step%203/outputs/03_StageB_Queries_on_integrated_DB.txt).
 
 ![Stage B regression](DBProject_345470181_329240709_328300504/step%203/images/11_StageB_Regression.png)
 
-השינויים בתוצאות צפויים ונובעים מ-500 העובדים החדשים:
-- **Q2** (עובדים שלא עבדו משמרת לילה ב-3 החודשים האחרונים): 709 ← 1,209. לטכנאים אין משמרות במערכת ה-HR, ולכן כולם מופיעים. שתי הצורות של Q2 עדיין מחזירות תוצאה זהה.
-- **Q5** (גיוסים לפי שנה): מספר השורות לא השתנה (21). בשנת 2025 `total_hired` עלה מ-44 ל-544, ועמודות המשרה המלאה והחלקית לא השתנו, כי לטכנאים אין סוג משרה.
-- **Q3, Q7, Q8** לא השתנו, כי הן מבוססות על חוזים, ולטכנאים עדיין אין חוזים. גם **Q1, Q4, Q6** (הסמכות ומשמרות) לא השתנו.
+The changes are expected and come from the 500 new employees:
+- **Q2:** from 709 to 1,209 rows. The technicians have no shifts in HR, so all of them appear. Both forms still return the same result.
+- **Q5:** still 21 rows. In 2025 `total_hired` rose from 44 to 544, and the full-time and part-time columns did not change.
+- **Q1, Q3, Q4, Q6, Q7, Q8** did not change, because the technicians have no contracts, certifications or shifts.
 
-שאילתות ה-DELETE וה-UPDATE של שלב ב׳ לא הורצו שוב, כי הן משנות נתונים. הן נוגעות רק בטבלאות HR שהמבנה שלהן לא השתנה (מלבד העמודה החדשה ב-`department`, שלא מופיעה בהן).
+The DELETE and UPDATE queries were not run again, because they change data. They use only HR tables whose structure did not change, apart from the new column in `department`, which they do not use.
 
 ## C10. Views
 
-שני המבטים מחברים טבלאות HR, טבלה מקשרת וטבלאות מעבדה, כך שכל שורה משלבת נתונים משני המסדים. קוד: `step 3/Views.sql`.
+Both views join HR tables, a link table and lab tables, so every row combines the two databases. Code: [`Views.sql`](DBProject_345470181_329240709_328300504/step%203/Views.sql).
+
+### What is COALESCE?
+
+`COALESCE(a, b, ...)` returns the **first value that is not NULL**. We use it to show a default value instead of NULL ([PostgreSQL documentation](https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-COALESCE-NVL-IFNULL)).
+
+| Expression | Result |
+|-|-|
+| `COALESCE(5, 0)` | 5 |
+| `COALESCE(NULL, 0)` | 0 |
+| `COALESCE(NULL, NULL, 'none')` | 'none' |
+
+**Why the views need it:** they use `LEFT JOIN`, so that a technician without orders still appears. For such a technician the joined columns are NULL. `COALESCE(w.total_orders, 0)` turns that NULL into 0, which is the correct number of orders. In the same way, `COALESCE(requested_department, '(no department)')` in V2-Q1 gives a readable name to the orders that have no department.
 
 ### View 1 – `v_hr_lab_staff` (the HR point of view)
 
-**תיאור:** שורה לכל טכנאי מעבדה **כעובד HR**: הרשומה שלו אצלנו (מחלקה, תפקיד, דרגת שכר, תאריך קליטה, אימייל) ביחד עם עומס העבודה שהמעבדה רושמת לו (מספר הזמנות, הזמנות שהושלמו, הזמנות פתוחות, הזמנות דחופות, מספר הבדיקות ותאריך ההזמנה האחרונה). מחלקת משאבי האנוש משתמשת בו להחלטות כוח אדם במעבדה. החיבור: `employee` ⨝ `department` ⨝ `position` ⨝ `employee_lab_technician` ⨝ `lab.lab_technician`, ועוד סיכום של `lab.lab_order` ו-`lab.contains` לכל טכנאי.
+One row for each lab technician **as an HR employee**: our record (department, position, pay grade, hire date, e-mail) with the workload in the lab (orders, completed, open and urgent orders, tests, and the date of the last order). HR uses it for staffing decisions.
 
 ```sql
 CREATE OR REPLACE VIEW v_hr_lab_staff AS
@@ -1170,7 +1082,8 @@ LEFT JOIN (SELECT o.technician_id,
 ![View 1](DBProject_345470181_329240709_328300504/step%203/images/05_View1_SelectAll.png)
 
 #### V1-Q1 – Lab staffing per position
-**תיאור:** לכל תפקיד במעבדה: כמה עובדים יש בו, ממוצע ההזמנות לעובד, וכמה הזמנות עדיין פתוחות (סך הכול, ממוצע לעובד, והמקסימום אצל עובד אחד). HR רואה איזו התמחות הכי עמוסה ובה כדאי לגייס קודם.
+
+For every lab position: number of employees, average orders per employee, and open orders (total, average, and maximum of one employee). HR sees which specialty is the most loaded.
 
 ```sql
 SELECT position,
@@ -1186,10 +1099,11 @@ ORDER BY avg_open_per_employee DESC;
 
 ![V1-Q1](DBProject_345470181_329240709_328300504/step%203/images/07_V1_Q1.png)
 
-**תוצאה:** העומס מתחלק כמעט שווה בין ההתמחויות (26.5–26.8 הזמנות פתוחות לעובד). ב-Clinical Chemistry יש הכי הרבה עובדים (110) והכי הרבה הזמנות פתוחות (2,937). Microbiology הכי עמוסה לעובד (26.8).
+**Result:** the load is almost equal (26.5–26.8 open orders per employee). Clinical Chemistry has the most employees (110) and the most open orders (2,937). Microbiology is the most loaded per employee (26.8).
 
 #### V1-Q2 – The most loaded technicians of every position
-**תיאור:** בכל תפקיד – העובדים עם הכי הרבה הזמנות פתוחות (שני המקומות הראשונים, כולל שוויון), לצד הממוצע של התפקיד שלהם. אלה המועמדים הראשונים לעזרה או לאישור שעות נוספות. האימייל ותאריך הקליטה מגיעים מ-HR, כך שהמנהל יכול לפנות אליהם ישירות. השאילתא משתמשת ב-`RANK()` וב-`AVG()` כפונקציות חלון (window functions).
+
+The employees with the most open orders in every position (the first two ranks, including ties), next to the average of their position. They are the first candidates for help or overtime. The query uses the window functions `RANK()` and `AVG()`.
 
 ```sql
 SELECT position, employee_id, full_name, email, hire_date,
@@ -1204,11 +1118,11 @@ ORDER BY position, open_orders DESC, full_name;
 
 ![V1-Q2](DBProject_345470181_329240709_328300504/step%203/images/08_V1_Q2.png)
 
-**תוצאה:** 24 עובדים. הכי עמוסים הם Sample Technician E (Clinical Chemistry) ו-Lior Cohen (Microbiology), עם 31 הזמנות פתוחות כל אחד, לעומת ממוצע של 26.7–26.8. ב-Immunology וב-Microbiology יש הרבה עובדים במקום השני (29 הזמנות), ולכן מופיעות שם יותר שורות.
+**Result:** 24 employees. The most loaded are Sample Technician E (Clinical Chemistry) and Lior Cohen (Microbiology), with 31 open orders each, compared to an average of 26.7–26.8.
 
 ### View 2 – `v_lab_order_overview` (the Lab point of view)
 
-**תיאור:** שורה לכל הזמנת מעבדה: מה שהמעבדה יודעת (מטופל, עדיפות, סטטוס, מספר הבדיקות ומחירן), ביחד עם מה שרק HR יודע – המחלקה המזמינה כמחלקת HR (מספר וסוג), והטכנאי האחראי כעובד HR (מספר עובד, תפקיד, אימייל). המעבדה משתמשת בו כדי לחייב מחלקות וכדי ליצור קשר עם הצוות. החיבור: `lab.lab_order` ⨝ `lab.patient` ⨝ `lab.lab_technician`, ועוד סיכום של `lab.contains` ⨝ `lab.lab_test`, ⟕ `employee_lab_technician` ⨝ `employee` ⨝ `position`, ⟕ `lab_department_map` ⨝ `department`.
+One row for each lab order: what the lab knows (patient, priority, status, tests and price) with what only HR knows – the requesting department as an HR department, and the technician as an HR employee (number, position, e-mail). The lab uses it to charge departments and to contact the staff.
 
 ```sql
 CREATE OR REPLACE VIEW v_lab_order_overview AS
@@ -1238,14 +1152,15 @@ LEFT JOIN lab_department_map m      ON m.lab_department_name = o.requested_depar
 LEFT JOIN department d              ON d.department_id = m.department_id;
 ```
 
-`LEFT JOIN` לצד ה-HR: הזמנה בלי מחלקה, או טכנאי שעדיין לא קושר, לא נעלמים מהמבט.
+The `LEFT JOIN`s to the HR side keep orders without a department, and technicians that are not linked yet.
 
 `SELECT * FROM v_lab_order_overview ORDER BY order_id LIMIT 10;`
 
 ![View 2](DBProject_345470181_329240709_328300504/step%203/images/06_View2_SelectAll.png)
 
 #### V2-Q1 – Charging the departments
-**תיאור:** לכל מחלקה מזמינה (כמחלקת HR): מספר ההזמנות, כמה הושלמו, אחוז ההזמנות הדחופות, והמחיר הכולל של הבדיקות – לחיוב פנימי של המחלקות. הזמנות בלי מחלקה מוצגות בנפרד, כי אי אפשר לחייב עליהן אף מחלקה.
+
+For every requesting department: orders, completed orders, percentage of urgent orders, and the total price of the tests, for internal charging. Orders without a department are shown separately.
 
 ```sql
 SELECT COALESCE(requested_department, '(no department)') AS department,
@@ -1261,10 +1176,11 @@ ORDER BY total_price DESC;
 
 ![V2-Q1](DBProject_345470181_329240709_328300504/step%203/images/09_V2_Q1.png)
 
-**תוצאה:** ארבע מחלקות גדולות (Surgery, Pediatrics, Internal Medicine, Emergency) עם כ-4,470 הזמנות ומחיר בדיקות כולל של כ-881,000 כל אחת. ל-1,787 הזמנות (מחיר כולל 351,439) אין מחלקה, ולכן אי אפשר לחייב עליהן – ממצא שכדאי להעביר למעבדה.
+**Result:** four large departments (Surgery, Pediatrics, Internal Medicine, Emergency), each with about 4,470 orders and a total price of about 881,000. 1,787 orders (total 351,439) have no department, so nobody can be charged for them – a finding worth reporting to the lab.
 
 #### V2-Q2 – Follow-up list of old open orders
-**תיאור:** הזמנות שעדיין לא הושלמו יותר מ-90 יום אחרי שהוזמנו, מקובצות לפי הטכנאי האחראי, עם התפקיד והאימייל שלו ב-HR, כדי שמנהל המעבדה יוכל לפנות אליו. 10 הטכנאים עם הכי הרבה הזמנות כאלה.
+
+Orders that are still not completed more than 90 days after they were ordered, grouped by technician, with the position and e-mail from HR. The 10 technicians with the most such orders.
 
 ```sql
 SELECT technician_employee_id, technician_name, technician_position, technician_email,
@@ -1281,42 +1197,39 @@ LIMIT 10;
 
 ![V2-Q2](DBProject_345470181_329240709_328300504/step%203/images/10_V2_Q2.png)
 
-**תוצאה:** לכל אחד מ-10 הטכנאים יש 29–31 הזמנות פתוחות ישנות, חלקן מינואר 2025. הערך הפתוח הגבוה ביותר הוא אצל Uri Cohen (9,540) ו-Sample Technician H (9,133).
+**Result:** each of the 10 technicians has 29–31 old open orders, some from January 2025. The highest open value is of Uri Cohen (9,540) and Sample Technician H (9,133).
 
 ## C11. Backup 3
 
-`step 3/backup3.sql` – גיבוי `pg_dump` (SQL) של מסד ה-HR אחרי האינטגרציה והמבטים. הגיבוי כולל את כל טבלאות ה-HR, את שתי הטבלאות המקשרות, את הטריגר, את שני המבטים ואת **הגדרות** ה-Foreign Tables (בלי השורות של המעבדה – הן נשארות במסד שלהם, וזו שיטה ב׳).
+**Backup file: [`backup3.sql`](DBProject_345470181_329240709_328300504/step%203/backup3.sql)** – a `pg_dump` of the HR database after the integration and the views. It includes the HR tables, the link tables, the trigger, the views and the **definitions** of the foreign tables (the lab rows stay in the lab database).
 
-- לפני הגיבוי הוחלפה סיסמת `lab_reader` ב-`USER MAPPING` בטקסט `REPLACE_WITH_LAB_READER_PASSWORD`, ומיד אחריו הוחזרה. כך הסיסמה האמיתית לא נכנסת ל-Git.
-- `CREATE USER MAPPING FOR CURRENT_USER` – אפשר לשחזר עם כל משתמש PostgreSQL.
-- **נבדק:** הגיבוי שוחזר למסד ריק בלי שגיאות. אחרי עדכון הסיסמה: 1,500 עובדים, 500 קישורים, 500 שורות ב-View 1 ו-20,000 שורות ב-View 2.
-- כדי לשחזר את כל המערכת המשולבת צריך גם את מסד המעבדה: `step 3/lab_source/backup2.dump` (הגיבוי שקיבלנו, ללא שינוי – HR לא כותב למסד המעבדה).
+- The `lab_reader` password was replaced with `REPLACE_WITH_LAB_READER_PASSWORD`, so the real one is not in Git.
+- **Tested:** restored into an empty database without errors: 1,500 employees, 500 links, 500 rows in view 1 and 20,000 in view 2.
+- To restore the whole integrated system you also need the lab database: [`backup2.dump`](DBProject_345470181_329240709_328300504/step%203/lab_source/backup2.dump).
 
 ## C12. Running Stage C
 
-כל הפקודות רצות מתוך התיקייה `step 3` (PowerShell או Bash). שני שרתי PostgreSQL נפרדים על אותה רשת Docker:
+All the commands run from the `step 3` folder. [`docker-compose.stage3.yml`](DBProject_345470181_329240709_328300504/step%203/docker-compose.stage3.yml) starts two PostgreSQL servers on one Docker network: `stage3_hr_db` (port 5432, database `hospital_hr`) and `stage3_lab_db` (port 5433, database `hospital`). The passwords come from the environment variables `HR_DB_PASSWORD` and `LAB_DB_PASSWORD`, or from a local `.env` file that is not in Git. If port 5432 is taken, set `HR_DB_PORT`.
 
 ```bash
 docker compose -f docker-compose.stage3.yml up -d
 ```
 
-הסיסמאות נלקחות ממשתני הסביבה `HR_DB_PASSWORD` ו-`LAB_DB_PASSWORD` (או מקובץ `.env` מקומי שלא נכנס ל-Git). השרתים: `stage3_hr_db` (פורט 5432, מסד `hospital_hr`) ו-`stage3_lab_db` (פורט 5433, מסד `hospital`). אם הפורט 5432 כבר תפוס (למשל ע"י השרת של שלב א׳–ב׳), מגדירים `HR_DB_PORT` לפורט אחר.
-
-**1. שחזור מסד המעבדה שקיבלנו:**
+**1. Restore the lab database:**
 
 ```bash
 docker cp lab_source/backup2.dump stage3_lab_db:/tmp/backup2.dump
 docker exec stage3_lab_db pg_restore --no-owner --no-privileges -U lab_admin -d hospital /tmp/backup2.dump
 ```
 
-**2. משתמש קריאה בלבד במעבדה:** מעתיקים את `LabReadOnlyUser.sql` לקובץ `LabReadOnlyUser.local.sql`, מחליפים בו את `REPLACE_WITH_LAB_READER_PASSWORD` בסיסמה חדשה, ומריצים:
+**2. Create the read-only user:** copy `LabReadOnlyUser.sql` to `LabReadOnlyUser.local.sql`, replace `REPLACE_WITH_LAB_READER_PASSWORD` with a new password, and run:
 
 ```bash
 docker cp LabReadOnlyUser.local.sql stage3_lab_db:/tmp/
 docker exec stage3_lab_db psql -U lab_admin -d hospital -f /tmp/LabReadOnlyUser.local.sql
 ```
 
-**3א. מסד HR – מאפס (כמו שעשינו):** משחזרים את גיבוי שלב ב׳ ומריצים את האינטגרציה. ב-`Integrate.local.sql` שמים את אותה סיסמה:
+**3a. HR database from the beginning:** restore the Stage B backup and run the integration (with the same password in `Integrate.local.sql`):
 
 ```bash
 docker cp "../step 2/backup/backup2_2026-11-23.sql" stage3_hr_db:/tmp/backup2.sql
@@ -1325,7 +1238,7 @@ docker cp Integrate.local.sql stage3_hr_db:/tmp/
 docker exec stage3_hr_db psql -v ON_ERROR_STOP=1 -U hr_admin -d hospital_hr -f /tmp/Integrate.local.sql
 ```
 
-**3ב. או – מסד HR מ-`backup3.sql`:**
+**3b. Or – HR database from `backup3.sql`:**
 
 ```bash
 docker cp backup3.sql stage3_hr_db:/tmp/
@@ -1333,7 +1246,7 @@ docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/backup3.sql
 docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -c "ALTER USER MAPPING FOR CURRENT_USER SERVER lab_server OPTIONS (SET password 'YOUR_LAB_READER_PASSWORD')"
 ```
 
-**4. בדיקות ומבטים:**
+**4. Checks and views:**
 
 ```bash
 docker cp Verify.sql stage3_hr_db:/tmp/
@@ -1342,74 +1255,39 @@ docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/Verify.sql
 docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/Views.sql
 ```
 
-ב-pgAdmin: מתחברים ל-`localhost:5432`, מסד `hospital_hr`, ופותחים את הקבצים ב-Query Tool. השם `lab_db` בפקודה `CREATE SERVER` הוא שם השרת **בתוך** רשת Docker; אם מסד המעבדה רץ במקום אחר, משנים את `host`/`port` בקובץ.
+In pgAdmin, connect to `localhost:5432`, database `hospital_hr`. The name `lab_db` in `CREATE SERVER` is the name of the server **inside** the Docker network; if the lab database runs elsewhere, change `host` and `port`.
 
-## C13. Files and known limitations
+## C13. Known limitations
 
-| File | Purpose |
-|-|-|
-| `Integrate.sql` | FDW, Foreign Tables, `ALTER TABLE`, הטבלאות המקשרות, הטריגר והנתונים |
-| `Views.sql` | שני המבטים, `SELECT *` של 10 שורות מכל מבט, ושתי שאילתות על כל מבט |
-| `LabReadOnlyUser.sql` | המשתמש `lab_reader` (קריאה בלבד) – רץ על מסד המעבדה |
-| `Verify.sql` | ספירת שורות, בדיקת קישורים שבורים, בדיקת הטריגר וההגנה על קריאה בלבד |
-| `backup3.sql` | גיבוי מעודכן של מסד ה-HR (בלי סיסמה) |
-| `docker-compose.stage3.yml` | שני שרתי PostgreSQL נפרדים ברשת אחת |
-| `diagrams/` | `Lab_DSD`, `Lab_ERD`, `Integrated_ERD`, `Integrated_DSD` – קובצי `.erdplus` ותמונות PNG |
-| `images/` | צילומי הפלטים שמופיעים בדוח |
-| `outputs/` | הפלט המלא (טקסט) של כל הרצה |
-| `lab_source/backup2.dump` | הגיבוי של המעבדה שקיבלנו |
-
-**מגבלות ידועות:**
-- Foreign Table היא גשר לשאילתות ולא העתק. המבטים ושאילתות האינטגרציה עובדים רק כשמסד המעבדה זמין.
-- אין `FOREIGN KEY` אמיתי בין שני המסדים. הטריגר בודק כל קישור חדש, אבל אם המעבדה תמחק טכנאי בעתיד, הקישור אצלנו יישאר. לכן `Verify.sql` בודק קישורים שבורים, וצריך להריץ אותו מדי פעם.
-- לטכנאים שנקלטו אין עדיין סוג משרה (מלאה/חלקית) ואין חוזה. `budget` של המחלקות החדשות הוא 0. אלה נתונים ש-HR צריך להשלים – המעבדה לא יודעת אותם, ולא המצאנו אותם.
-- הנתונים של המעבדה כמעט כולם משנת 2025 (19,990 מתוך 20,000 הזמנות), ולכן השאילתות על המבטים מסכמות את כל התקופה ולא שנה מסוימת.
-- תמונות ה-ERD וה-DSD נוצרו מקובצי ה-`.erdplus` שבתיקייה, ואפשר לפתוח את הקבצים ב-ERDPlus (Import) ולערוך אותם.
-
+- The views and the integration queries work only while the lab database is available.
+- There is no real `FOREIGN KEY` between the databases. The trigger checks every new link, but if the lab deletes a technician later, our link stays. `Verify.sql` finds such broken links and should be run from time to time.
+- At the end of Stage C the technicians have no employment type or contract, and the new departments have budget 0. Stage D completes the technicians and the budget of the lab.
+- Almost all the lab data is from 2025 (19,990 of 20,000 orders), so the view queries cover the whole period and not one year.
 
 ---
 
 # Stage D – Programming (PL/pgSQL)
 
-בשלב הזה כתבנו תוכניות PL/pgSQL שנשמרות בבסיס הנתונים ועובדות על **המסד המשולב משלב ג׳**: טבלאות ה-HR, הטבלאות המקשרות, וטבלאות המעבדה שנקראות דרך ה-Foreign Tables (`lab.*`).
+The programs are stored in the database and work on the **integrated database of Stage C**. They solve two tasks of the HR department:
 
-התוכניות פותרות שתי משימות של מחלקת כוח האדם:
+1. **Onboarding the lab technicians** – in Stage C they became employees without an employment type or a contract. Here HR completes this, by their workload in the lab system.
+2. **Annual raises** – calculating the raise of every employee from the data of both systems, and updating contracts and budgets, with an audit of every salary change.
 
-1. **קליטת טכנאי המעבדה** – בשלב ג׳ 500 הטכנאים נקלטו כעובדים, אבל בלי סוג משרה ובלי חוזה (מגבלה ידועה של שלב ג׳). בשלב ד׳ ה-HR משלים להם את הנתונים לפי העומס שלהם במערכת המעבדה.
-2. **העלאת שכר שנתית** – חישוב אחוז ההעלאה של כל עובד לפי נתונים משתי המערכות, ועדכון החוזים והתקציבים, כולל ביקורת (Audit) על כל שינוי שכר.
+All the files are in [`step 4/`](DBProject_345470181_329240709_328300504/step%204). The code of each program is folded – click it to open.
 
-## Table of contents (Stage D)
-1. [Changes to the database – AlterTable.sql](#d1-changes-to-the-database--altertablesql)
-2. [The programs and the programming elements](#d2-the-programs-and-the-programming-elements)
-3. [Function 1 – fn_calc_raise_pct](#d3-function-1--fn_calc_raise_pct)
-4. [Function 2 – fn_lab_staffing_report (REF CURSOR)](#d4-function-2--fn_lab_staffing_report-ref-cursor)
-5. [Procedure 1 – pr_onboard_lab_technicians](#d5-procedure-1--pr_onboard_lab_technicians)
-6. [Procedure 2 – pr_apply_annual_raises](#d6-procedure-2--pr_apply_annual_raises)
-7. [Trigger 1 – trg_contract_salary_guard (UPDATE)](#d7-trigger-1--trg_contract_salary_guard-update)
-8. [Trigger 2 – trg_employee_shift_check (INSERT / UPDATE)](#d8-trigger-2--trg_employee_shift_check-insert--update)
-9. [Helper function – fn_shift_minutes](#d9-helper-function--fn_shift_minutes)
-10. [Main program 1 – Main1_LabOnboarding.sql](#d10-main-program-1--main1_labonboardingsql)
-11. [Main program 2 – Main2_AnnualRaises.sql](#d11-main-program-2--main2_annualraisessql)
-12. [Backup 4](#d12-backup-4)
-13. [Running Stage D](#d13-running-stage-d)
-14. [Files and notes](#d14-files-and-notes)
-
-Files in the `step 4` folder: `AlterTable.sql`, `Function_CalcRaisePct.sql`, `Function_LabStaffingReport.sql`, `Procedure_OnboardLabTechnicians.sql`, `Procedure_ApplyAnnualRaises.sql`, `Trigger_ContractSalaryGuard.sql`, `Trigger_EmployeeShiftCheck.sql`, `Helper_ShiftMinutes.sql`, `Main1_LabOnboarding.sql`, `Main2_AnnualRaises.sql`, `Tests.sql`, `backup4.sql`, `images/` (צילומי ההרצות), `outputs/` (הפלט המלא של כל הרצה).
-
-> **הוכחת ההרצה:** כל הקבצים הורצו ב-`psql` על המסד המשולב (שני שרתי PostgreSQL 18 מ-`docker-compose.stage3.yml`). הפלט המלא נשמר ב-`step 4/outputs`, והצילומים ב-`step 4/images` מציגים את הפלט הזה. ב-`Tests.sql` כל בדיקה רצה בטרנזקציה נפרדת שמסתיימת ב-`ROLLBACK`, ולכן הבדיקות לא משנות את המסד. בצילומי הבדיקות מופיעה כל פקודה ומיד אחריה התוצאה שלה (פלט, הודעת `NOTICE` או `ERROR`).
+> **Proof of running:** all the files ran in `psql` on the integrated database (two PostgreSQL 18 servers). The screenshots show the output, and the full text is in [`step 4/outputs/`](DBProject_345470181_329240709_328300504/step%204/outputs). Every test in [`Tests.sql`](DBProject_345470181_329240709_328300504/step%204/Tests.sql) runs in its own transaction that ends with `ROLLBACK`, so the tests do not change the database.
 
 ## D1. Changes to the database – AlterTable.sql
 
-כל השינויים של שלב ד׳ נמצאים בקובץ אחד, `AlterTable.sql`. אף טבלה קיימת לא נמחקה ולא נוצרה מחדש.
+| Change | Why |
+|-|-|
+| Sequence `contract_id_seq` as the default of `contract.contract_id` | The procedures create contracts. `MAX(contract_id) + 1` is not safe when two runs work at the same time. |
+| Column `contract.last_raise_on` + `chk_contract_last_raise` | The date of the last raise, so an employee gets at most one annual raise in 12 months. It cannot be before the start of the contract. |
+| Column `employee_lab_technician.onboarded_on` | When HR completed the employment type and contract. `NULL` = not onboarded yet. |
+| New table `salary_audit` | A log of every salary change: contract, employee, old and new salary, percentage, when and by whom. The trigger `trg_contract_salary_guard` writes to it. |
 
-| שינוי | פקודה | למה |
-|-|-|-|
-| מספור אוטומטי ל-`contract.contract_id` | `CREATE SEQUENCE contract_id_seq` + `ALTER TABLE contract ALTER COLUMN contract_id SET DEFAULT nextval(...)` | הפרוצדורות יוצרות חוזים חדשים. בלי Sequence כל תוכנית הייתה צריכה `MAX(contract_id) + 1`, וזה לא בטוח כששתי הפעלות רצות במקביל. |
-| עמודה `contract.last_raise_on` + אילוץ `chk_contract_last_raise` | `ALTER TABLE contract ADD COLUMN last_raise_on DATE` | תאריך ההעלאה האחרונה בחוזה. כך עובד מקבל לכל היותר העלאה שנתית אחת ב-12 חודשים. האילוץ מוודא שהתאריך לא לפני תחילת החוזה. |
-| עמודה `employee_lab_technician.onboarded_on` | `ALTER TABLE employee_lab_technician ADD COLUMN onboarded_on DATE` | התאריך שבו ה-HR השלים לטכנאי סוג משרה וחוזה. `NULL` = עדיין לא נקלט. כך הפרוצדורה יודעת את מי עוד צריך לקלוט. |
-| טבלה חדשה `salary_audit` | `CREATE TABLE salary_audit (...)` | יומן של כל שינוי שכר: חוזה, עובד, שכר ישן וחדש, אחוז השינוי, מתי ומי. הטריגר `trg_contract_salary_guard` כותב אליה. |
-
-**הקוד** (`step 4/AlterTable.sql`):
+<details>
+<summary><b>Code – AlterTable.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -1487,56 +1365,59 @@ WHERE (table_name = 'contract' AND column_name IN ('contract_id', 'last_raise_on
 ORDER BY table_name, ordinal_position;
 ```
 
+</details>
+
 ![AlterTable](DBProject_345470181_329240709_328300504/step%204/images/00_AlterTable.png)
 
-יצירת כל התוכניות (פונקציות, פרוצדורות וטריגרים) רצה בלי שגיאות:
+> `salary_audit` is a history log, so it is not in 3NF: `employee_id` depends on `contract_id`, and `change_pct` on the two salaries. Each row keeps the facts exactly as they were at the time of the change, and rows are not updated later.
+
+Creating all the programs, without errors:
 
 ![Create programs](DBProject_345470181_329240709_328300504/step%204/images/01_CreatePrograms.png)
 
 ## D2. The programs and the programming elements
 
-| תוכנית | סוג | קובץ | מה היא עושה |
-|-|-|-|-|
-| `fn_calc_raise_pct` | פונקציה | `Function_CalcRaisePct.sql` | מחשבת את אחוז ההעלאה של עובד |
-| `fn_lab_staffing_report` | פונקציה (מחזירה `REFCURSOR`) | `Function_LabStaffingReport.sql` | דוח איוש המעבדה |
-| `pr_onboard_lab_technicians` | פרוצדורה | `Procedure_OnboardLabTechnicians.sql` | קליטת טכנאי המעבדה: סוג משרה וחוזה |
-| `pr_apply_annual_raises` | פרוצדורה | `Procedure_ApplyAnnualRaises.sql` | ביצוע ההעלאות השנתיות |
-| `trg_contract_salary_guard` | טריגר `BEFORE UPDATE` | `Trigger_ContractSalaryGuard.sql` | בודק שינויי שכר ותאריך סיום של חוזה, וכותב Audit |
-| `trg_employee_shift_check` | טריגר `BEFORE INSERT OR UPDATE` | `Trigger_EmployeeShiftCheck.sql` | בודק שיבוץ למשמרת |
-| `fn_shift_minutes` | פונקציית עזר | `Helper_ShiftMinutes.sql` | אורך משמרת בדקות |
-| תוכנית ראשית 1 | בלוק `DO` | `Main1_LabOnboarding.sql` | `pr_onboard_lab_technicians` + `fn_lab_staffing_report` |
-| תוכנית ראשית 2 | בלוק `DO` | `Main2_AnnualRaises.sql` | `fn_calc_raise_pct` + `pr_apply_annual_raises` |
+| Program | Type | File |
+|-|-|-|
+| `fn_calc_raise_pct` | Function | [`Function_CalcRaisePct.sql`](DBProject_345470181_329240709_328300504/step%204/Function_CalcRaisePct.sql) |
+| `fn_lab_staffing_report` | Function that returns a `REFCURSOR` | [`Function_LabStaffingReport.sql`](DBProject_345470181_329240709_328300504/step%204/Function_LabStaffingReport.sql) |
+| `pr_onboard_lab_technicians` | Procedure | [`Procedure_OnboardLabTechnicians.sql`](DBProject_345470181_329240709_328300504/step%204/Procedure_OnboardLabTechnicians.sql) |
+| `pr_apply_annual_raises` | Procedure | [`Procedure_ApplyAnnualRaises.sql`](DBProject_345470181_329240709_328300504/step%204/Procedure_ApplyAnnualRaises.sql) |
+| `trg_contract_salary_guard` | Trigger, `BEFORE UPDATE` | [`Trigger_ContractSalaryGuard.sql`](DBProject_345470181_329240709_328300504/step%204/Trigger_ContractSalaryGuard.sql) |
+| `trg_employee_shift_check` | Trigger, `BEFORE INSERT OR UPDATE` | [`Trigger_EmployeeShiftCheck.sql`](DBProject_345470181_329240709_328300504/step%204/Trigger_EmployeeShiftCheck.sql) |
+| `fn_shift_minutes` | Helper function | [`Helper_ShiftMinutes.sql`](DBProject_345470181_329240709_328300504/step%204/Helper_ShiftMinutes.sql) |
+| Main program 1 | `DO` block: procedure 1 + function 2 | [`Main1_LabOnboarding.sql`](DBProject_345470181_329240709_328300504/step%204/Main1_LabOnboarding.sql) |
+| Main program 2 | `DO` block: function 1 + procedure 2 | [`Main2_AnnualRaises.sql`](DBProject_345470181_329240709_328300504/step%204/Main2_AnnualRaises.sql) |
 
-**אלמנטים של תכנות בכל תוכנית:**
-
-| אלמנט | fn_calc_raise_pct | fn_lab_staffing_report | pr_onboard | pr_apply_raises | trg_salary_guard | trg_shift_check | Main 1 | Main 2 |
+| Element | Function 1 | Function 2 | Procedure 1 | Procedure 2 | Trigger 1 | Trigger 2 | Main 1 | Main 2 |
 |-|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Cursor מפורש (`OPEN`/`FETCH`/`CLOSE`) | ✔ (עם פרמטר) | | ✔ | ✔ (עם פרמטר) | | | ✔ (על ה-Ref Cursor) | |
-| Cursor מרומז (`SELECT INTO`, `FOR ... IN query`, `FOUND`, `GET DIAGNOSTICS`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
-| החזרת `REFCURSOR` | | ✔ | | | | | ✔ (קורא אותו) | |
-| DML (`INSERT` / `UPDATE`) | | | ✔ (3 INSERT, 2 UPDATE) | ✔ (2 UPDATE) | ✔ (INSERT ל-Audit) | | | |
-| הסתעפויות (`IF`/`ELSIF`/`CASE`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| לולאות (`LOOP`, `FOR`, `FOREACH`, `CONTINUE`) | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ | ✔ |
-| Exceptions (`RAISE`, `EXCEPTION WHEN`, `SQLERRM`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| רשומות (`RECORD`, `%ROWTYPE`, `%TYPE`) | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ | |
-| קריאה ל-Foreign Tables של המעבדה | ✔ | ✔ | ✔ | (דרך הפונקציה) | | | | |
+| Explicit cursor (`OPEN`/`FETCH`/`CLOSE`) | ✔ | | ✔ | ✔ | | | ✔ | |
+| Implicit cursor (`SELECT INTO`, `FOR ... IN query`, `FOUND`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| Returns / reads a `REFCURSOR` | | ✔ | | | | | ✔ | |
+| DML (`INSERT` / `UPDATE`) | | | ✔ | ✔ | ✔ | | | |
+| Branches (`IF` / `CASE`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Loops (`LOOP`, `FOR`, `FOREACH`) | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ | ✔ |
+| Exceptions | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Records (`RECORD`, `%ROWTYPE`, `%TYPE`) | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ | |
+| Reads the foreign tables of the lab | ✔ | ✔ | ✔ | ✔ (through function 1) | | | | |
 
-**הקשר בין התוכניות:** תוכנית ראשית 1 קולטת את הטכנאים (יוצרת להם חוזים). תוכנית ראשית 2 נותנת העלאות לכל בית החולים, כולל הטכנאים. כל `UPDATE` של שכר בפרוצדורה עובר דרך הטריגר `trg_contract_salary_guard`, שבודק את השינוי ורושם אותו ב-`salary_audit`. אחרי הקליטה לטכנאים יש חוזה פעיל, ולכן הטריגר `trg_employee_shift_check` מאפשר לשבץ אותם למשמרות.
+**How they work together:** main program 1 onboards the technicians and creates their contracts. Main program 2 gives raises to the whole hospital, including them. Every salary `UPDATE` goes through trigger 1, which checks it and writes it to `salary_audit`. After the onboarding the technicians have an active contract, so trigger 2 allows assigning them to shifts.
 
 ## D3. Function 1 – fn_calc_raise_pct
 
-**תיאור:** הפונקציה מקבלת מספר עובד ותאריך, ומחזירה את אחוז ההעלאה השנתית שמגיע לעובד. החישוב משלב נתונים משתי המערכות:
+Gets an employee number and a date, and returns the annual raise percentage:
 
-- **ותק** (מתאריך הגיוס): פחות משנתיים 1.5%, פחות מ-5 שנים 2.5%, פחות מ-10 שנים 3.5%, ומעל 4.5%.
-- **הסמכות** (Cursor מפורש עם פרמטר): הסמכה שלא פגה לעולם +0.75%, הסמכה בתוקף +0.5%, הסמכה שפגה −0.25% (צריך לחדש אותה).
-- **משמרות לילה** בשנה האחרונה (לולאת `FOR` על שאילתא): +0.1% לכל משמרת, עד +1%.
-- **משרה חלקית:** התוצאה כפול 0.8.
-- **טכנאי מעבדה:** +1% אם הטכנאי טיפל לפחות בממוצע הבדיקות של כל הטכנאים. הנתון נקרא ישירות ממסד המעבדה דרך ה-Foreign Tables (`lab.lab_order`, `lab.contains`).
-- **0%** אם החוזה כבר קיבל העלאה ב-12 החודשים האחרונים. התוצאה מוגבלת לטווח 0%–8%.
+- **Seniority:** less than 2 years 1.5%, less than 5 years 2.5%, less than 10 years 3.5%, otherwise 4.5%.
+- **Certifications** (explicit cursor with a parameter): never expires +0.75%, valid +0.5%, expired −0.25%.
+- **Night shifts** in the last year (`FOR` loop on a query): +0.1% each, up to +1%.
+- **Part-time employee:** the result is multiplied by 0.8.
+- **Lab technician:** +1% if the technician handled at least the average number of tests. This is read from the lab through the foreign tables.
+- **0%** if the contract already got a raise in the last 12 months. The result is limited to 0%–8%.
 
-**חריגות:** עובד שלא קיים, או עובד בלי חוזה פתוח, זורקים שגיאה עם `SQLSTATE P0002` (`no_data_found`). הפרוצדורה ותוכנית ראשית 2 תופסות אותה.
+**Exceptions:** an employee who does not exist or has no open contract raises `no_data_found` (`P0002`).
 
-**הקוד** (`step 4/Function_CalcRaisePct.sql`):
+<details>
+<summary><b>Code – Function_CalcRaisePct.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -1700,21 +1581,22 @@ END;
 $$;
 ```
 
-**הוכחה:**
-- תוכנית ראשית 2 קוראת לפונקציה לשמונה עובדים: עובדים במשרה מלאה עם ותק שונה (4, 14, 33), עובד במשרה חלקית (1) ושני טכנאים (5001 במשרה חלקית, 5002 במשרה מלאה). עובד 2 (בלי חוזה פתוח) ועובד 999999 (לא קיים) מראים את טיפול החריגות – ראו [D11](#d11-main-program-2--main2_annualraisessql).
-- השגיאות כשהן נזרקות ישירות לקורא – בדיקה T6:
+</details>
+
+**Proof:** main program 2 calls it for eight employees, including two that raise an exception – see [D11](#d11-main-program-2--main2_annualraisessql). Test T6 shows the errors when they reach the caller:
 
 ![T6](DBProject_345470181_329240709_328300504/step%204/images/09_Test_T6.png)
 
 ## D4. Function 2 – fn_lab_staffing_report (REF CURSOR)
 
-**תיאור:** דוח איוש המעבדה עבור ה-HR. לכל טכנאי מוצגים נתוני ה-HR (סוג משרה, שעות שבועיות, השכר הנוכחי) ונתוני המעבדה (הזמנות, הזמנות פתוחות, בדיקות, ו**מדד עומס** = הבדיקות של הטכנאי חלקי הממוצע בהתמחות שלו). הפונקציה לא מחזירה את השורות עצמן: היא פותחת Cursor ומחזירה אותו (`REFCURSOR`), והקורא קורא ממנו ב-`FETCH`.
+A staffing report of the lab. For every technician it shows the HR data (employment type, weekly hours, salary) and the lab data (orders, open orders, tests, and a **workload index** = the tests of the technician divided by the average of the specialty). The function does not return the rows: it opens a cursor and returns it (`REFCURSOR`), and the caller reads it with `FETCH`.
 
-פרמטרים: התמחות (או `NULL` לכל ההתמחויות), סדר המיון (`workload` / `salary` / `name`), ושם ה-Cursor. סדר המיון נבחר ב-`CASE`, ולכן ה-Cursor נפתח ב-`OPEN ... FOR EXECUTE` (SQL דינמי). לפני פתיחת ה-Cursor הפונקציה מדפיסה בלולאה סיכום של מספר הטכנאים לפי סוג משרה.
+Parameters: specialty (or `NULL` for all), sort order (`workload` / `salary` / `name`) and the name of the cursor. The order is chosen with `CASE`, so the cursor is opened with `OPEN ... FOR EXECUTE` (dynamic SQL).
 
-**חריגות:** סדר מיון לא מוכר (`22023`), והתמחות שלא קיימת במערכת המעבדה (`P0002`).
+**Exceptions:** an unknown sort order (`22023`), and a specialty that does not exist in the lab (`P0002`) – both appear in T6 above.
 
-**הקוד** (`step 4/Function_LabStaffingReport.sql`):
+<details>
+<summary><b>Code – Function_LabStaffingReport.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -1839,27 +1721,26 @@ END;
 $$;
 ```
 
-**הוכחה:**
-- תוכנית ראשית 1 קוראת את ה-Cursor בלולאת `FETCH` ומדפיסה את 10 הטכנאים העמוסים ביותר בהמטולוגיה – ראו [D10](#d10-main-program-1--main1_labonboardingsql).
-- שימוש ישיר ב-`REFCURSOR` מתוך SQL – בדיקה T7: הפונקציה פותחת Cursor בשם `top_paid`, ו-`FETCH 5` קורא ממנו את 5 הטכנאים עם השכר הגבוה ביותר:
+</details>
+
+**Proof:** main program 1 reads the cursor in a loop – see [D10](#d10-main-program-1--main1_labonboardingsql). Test T7 uses the `REFCURSOR` directly from SQL and fetches the 5 technicians with the highest salary:
 
 ![T7](DBProject_345470181_329240709_328300504/step%204/images/10_Test_T7.png)
 
-- השגיאות (מיון `age`, התמחות `Astrology`) – בצילום של T6 למעלה.
-
 ## D5. Procedure 1 – pr_onboard_lab_technicians
 
-**תיאור:** הפרוצדורה משלימה את פרטי ההעסקה של טכנאי המעבדה שעדיין לא נקלטו (`onboarded_on IS NULL`). Cursor מפורש עובר על הטכנאים ומביא לכל אחד את העומס שלו ממערכת המעבדה. **יחס העומס** = הבדיקות של הטכנאי חלקי ממוצע ההתמחות.
+Completes the employment details of the technicians that were not onboarded yet. An explicit cursor goes over them with their **load ratio** from the lab (the tests of the technician divided by the average of the specialty).
 
-- **יחס ≥ 1 → משרה מלאה:** שורה ב-`fulltime_employee`. ימי חופשה: 18 + שנות ותק, עד 28. קרן הפנסיה: הנפוצה ביותר בבית החולים. השכר: ממוצע השכר הנוכחי של עובדי משרה מלאה באותה דרגת שכר.
-- **יחס < 1 → משרה חלקית:** שורה ב-`parttime_employee`. שעות שבועיות לפי היחס (≥0.97: 32, ≥0.93: 24, אחרת 16). שכר שעתי: ממוצע עובדי המשרה החלקית באותה דרגה. השכר החודשי: תעריף × שעות × 4.33.
-- **חוזה ראשון** מתאריך הגיוס, פתוח (`INSERT ... RETURNING`, המספר מה-Sequence). הטכנאי מסומן כנקלט (`UPDATE`).
-- טכנאי שלא פעיל במעבדה מדולג.
-- בסוף, תקציב מחלקת המעבדה (שהיה 0 מאז שלב ג׳) גדל בעלות השנתית של החוזים החדשים + 10% רזרבה.
+- **Ratio ≥ 1 → full-time:** 18 leave days + years of seniority (up to 28), the most common pension fund, and the average salary of full-time employees in the same pay grade.
+- **Ratio < 1 → part-time:** weekly hours by the ratio (≥0.97: 32, ≥0.93: 24, otherwise 16), and the average hourly rate of the same pay grade. Monthly salary = rate × hours × 4.33.
+- **A first contract**, open-ended, from the hire date. The technician is marked as onboarded.
+- A technician who is not active in the lab is skipped.
+- At the end the budget of the lab grows by the yearly cost of the new contracts + a 10% reserve.
 
-כל טכנאי מטופל בבלוק משנה עם `EXCEPTION`. שגיאה (למשל טכנאי שכבר יש לו סוג משרה → `unique_violation`) מבטלת רק את הטכנאי הזה ומדווחת, והשאר ממשיכים. הפרמטרים מסוג `INOUT` מחזירים כמה נקלטו למשרה מלאה, כמה למשרה חלקית, כמה דולגו וכמה נכשלו.
+Every technician is handled in a sub-block with `EXCEPTION`, so an error cancels only that technician. The `INOUT` parameters return how many became full-time and part-time, and how many were skipped or failed.
 
-**הקוד** (`step 4/Procedure_OnboardLabTechnicians.sql`):
+<details>
+<summary><b>Code – Procedure_OnboardLabTechnicians.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2052,23 +1933,24 @@ END;
 $$;
 ```
 
-**הוכחה:**
-- ההרצה בתוכנית ראשית 1: לפני ההרצה 500 טכנאים לא נקלטו, אין להם חוזים ותקציב המעבדה 0. אחרי ההרצה: 251 במשרה מלאה, 249 במשרה חלקית, 500 חוזים ותקציב 80,663,060.94 – ראו [D10](#d10-main-program-1--main1_labonboardingsql).
-- הרצה חוזרת וחריגה – בדיקה T9. בהרצה חוזרת אין מה לקלוט. אחר כך עובד 5001 מסומן ידנית כ"לא נקלט", אבל כבר יש לו שורת משרה חלקית. ה-`unique_violation` נתפס, רק הוא נכשל (`p_failed = 1`), והסימון שלו לא השתנה:
+</details>
+
+**Proof:** main program 1 onboarded 251 full-time and 249 part-time technicians – see [D10](#d10-main-program-1--main1_labonboardingsql). In test T9 a second run has nothing to do. Then employee 5001 is marked by hand as "not onboarded" although the part-time row exists: the `unique_violation` is caught and only this employee fails:
 
 ![T9](DBProject_345470181_329240709_328300504/step%204/images/12_Test_T9.png)
 
 ## D6. Procedure 2 – pr_apply_annual_raises
 
-**תיאור:** הפרוצדורה נותנת העלאה שנתית לכל העובדים עם חוזה פתוח, במחלקה אחת או בכל בית החולים (`NULL`). Cursor מפורש עם פרמטר (המחלקה) עובר על העובדים. לכל עובד:
+Gives the annual raise to all the employees with an open contract, in one department or in the whole hospital (`NULL`). An explicit cursor goes over the employees. For each one:
 
-1. אחוז ההעלאה מחושב ב-`fn_calc_raise_pct`. אם הוא 0% → העובד מדולג (`CONTINUE`).
-2. העלות השנתית של ההעלאה (`(שכר חדש − שכר ישן) × 12`) נבדקת מול תקציב המחלקה. אם אין מספיק תקציב → העובד מדולג.
-3. `UPDATE` של השכר בחוזה (הטריגר בודק ורושם Audit), ו-`UPDATE` של תקציב המחלקה. `GET DIAGNOSTICS ROW_COUNT` מוודא שהמחלקה עודכנה.
+1. The percentage comes from `fn_calc_raise_pct`. If it is 0%, the employee is skipped (`CONTINUE`).
+2. The yearly cost of the raise is compared to the department budget. If there is not enough budget, the employee is skipped.
+3. The salary is updated (the trigger checks it and writes the audit), and the cost is taken from the department budget.
 
-כל עובד מטופל בבלוק משנה עם `EXCEPTION` (`no_data_found` מהפונקציה, `check_violation` מהטריגר, `OTHERS`). שגיאה מבטלת רק את העובד הזה. בסוף מודפס סיכום עם סיבות הדילוג. הפרמטרים מסוג `INOUT` מחזירים כמה קיבלו העלאה, כמה דולגו ומה העלות השנתית הכוללת.
+Every employee is handled in a sub-block with `EXCEPTION`, so an error cancels only that employee. The `INOUT` parameters return how many got a raise, how many were skipped, and the total yearly cost.
 
-**הקוד** (`step 4/Procedure_ApplyAnnualRaises.sql`):
+<details>
+<summary><b>Code – Procedure_ApplyAnnualRaises.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2208,22 +2090,23 @@ END;
 $$;
 ```
 
-**הוכחה:**
-- ההרצה בתוכנית ראשית 2: 1,014 עובדים קיבלו העלאה, עלות שנתית 5,354,104.20. השכר וה-`last_raise_on` עודכנו, וב-`salary_audit` נוספו 1,014 שורות – ראו [D11](#d11-main-program-2--main2_annualraisessql).
-- הסתעפויות וחריגות – בדיקה T8: מחלקה שלא קיימת → שגיאה. הרצה חוזרת → כל 3 העובדים במחלקה 347 כבר קיבלו העלאה השנה ("no raise due: 3"). אחרי שתקציב המחלקה ירד ל-10 → כל ההעלאות נדחות בגלל תקציב ("not enough budget: 3"):
+</details>
+
+**Proof:** main program 2 gave a raise to 1,014 employees, with a yearly cost of 5,354,104.20 – see [D11](#d11-main-program-2--main2_annualraisessql). Test T8 shows the other branches: a department that does not exist, a second run (all 3 employees of department 347 already got a raise), and a budget of 10 (all 3 raises are rejected):
 
 ![T8](DBProject_345470181_329240709_328300504/step%204/images/11_Test_T8.png)
 
 ## D7. Trigger 1 – trg_contract_salary_guard (UPDATE)
 
-**תיאור:** טריגר `BEFORE UPDATE OF salary, end_date ON contract`, לכל שורה. הוא שומר על כללי החוזה:
+`BEFORE UPDATE OF salary, end_date ON contract`, for each row:
 
-- **שינוי שכר:** אסור בחוזה שכבר הסתיים. אסור להוריד שכר. העלאה של יותר מ-20% דורשת אישור ידני ולכן נדחית. שינוי תקין מעדכן את `last_raise_on` (אם ה-`UPDATE` לא עדכן אותו) ונרשם ב-`salary_audit` עם אחוז השינוי.
-- **שינוי תאריך סיום:** אסור לשנות תאריך סיום של חוזה שכבר הסתיים. אסור לסיים חוזה לפני המשמרת האחרונה של העובד בחוזה הזה.
+- **Salary change:** not allowed on a contract that already ended, the salary cannot be reduced, and a raise above 20% is rejected because it needs a manual approval. A valid change sets `last_raise_on` and is written to `salary_audit`.
+- **End date change:** not allowed on a contract that already ended, and a contract cannot end before the last shift of the employee.
 
-שגיאה נזרקת עם `SQLSTATE 23514` (`check_violation`), והפרוצדורה `pr_apply_annual_raises` תופסת אותה.
+An error is raised as `check_violation` (`23514`), and procedure 2 catches it.
 
-**הקוד** (`step 4/Trigger_ContractSalaryGuard.sql`):
+<details>
+<summary><b>Code – Trigger_ContractSalaryGuard.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2321,32 +2204,33 @@ CREATE TRIGGER trg_contract_salary_guard
     EXECUTE FUNCTION trg_fn_contract_salary_guard();
 ```
 
-**הוכחה:**
-- בתוכנית ראשית 2 כל 1,014 ההעלאות עברו דרך הטריגר, וכל אחת נרשמה ב-`salary_audit` (בצילום של D11 – 6 השורות של עובדי הדוגמה).
-- T1 – העלאה תקינה של 5%: השכר מתעדכן ושורה חדשה נוספת ל-`salary_audit`:
+</details>
+
+**Proof:** T1 – a valid 5% raise: the salary is updated and a row is added to `salary_audit`:
 
 ![T1](DBProject_345470181_329240709_328300504/step%204/images/04_Test_T1.png)
 
-- T2 – ארבעה שינויים שהטריגר דוחה: העלאה של 30%, הורדת שכר, שכר חדש לחוזה שהסתיים, ותאריך סיום חדש לחוזה שהסתיים:
+T2 – four rejected changes: a 30% raise, a salary cut, and a new salary and a new end date for a contract that ended:
 
 ![T2](DBProject_345470181_329240709_328300504/step%204/images/05_Test_T2.png)
 
-- T3 – אי אפשר לסיים חוזה לפני המשמרת האחרונה. סיום אחרי המשמרת עובר:
+T3 – a contract cannot end before the last shift; an end date after the shift is accepted:
 
 ![T3](DBProject_345470181_329240709_328300504/step%204/images/06_Test_T3.png)
 
 ## D8. Trigger 2 – trg_employee_shift_check (INSERT / UPDATE)
 
-**תיאור:** טריגר `BEFORE INSERT OR UPDATE ON employee_shift`, לכל שורה. הוא בודק שיבוץ של עובד למשמרת:
+`BEFORE INSERT OR UPDATE ON employee_shift`, for each row. It checks that:
 
-1. לא לפני תאריך הגיוס.
-2. לעובד יש חוזה פעיל בתאריך המשמרת.
-3. אין חפיפה בין שתי משמרות של אותו עובד באותו יום. לולאה עוברת על המשמרות של העובד באותו שבוע, ו-`fn_shift_minutes` מחשבת את אורך כל משמרת, כולל משמרות שעוברות את חצות.
-4. **עובד במשרה חלקית** לא עובר את `max_weekly_hours` שלו בשבוע (שני–ראשון).
+1. The shift is not before the hire date.
+2. The employee has an active contract on that date.
+3. Two shifts of the employee on the same day do not overlap, including shifts that cross midnight.
+4. A **part-time employee** does not exceed `max_weekly_hours` in the week (Monday–Sunday).
 
-ב-`UPDATE` הגרסה הישנה של השורה לא נספרת (`TG_OP`, `OLD`).
+On `UPDATE`, the old version of the row is not counted (`TG_OP`, `OLD`).
 
-**הקוד** (`step 4/Trigger_EmployeeShiftCheck.sql`):
+<details>
+<summary><b>Code – Trigger_EmployeeShiftCheck.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2469,20 +2353,22 @@ CREATE TRIGGER trg_employee_shift_check
     EXECUTE FUNCTION trg_fn_employee_shift_check();
 ```
 
-**הוכחה:**
-- T4 – שיבוץ תקין של טכנאי 5002 (שנקלט בתוכנית ראשית 1), ושלושה שיבוצים שנדחים: חפיפה, לפני הגיוס, ובלי חוזה פעיל. אותם כללים נבדקים גם ב-`UPDATE`:
+</details>
+
+**Proof:** T4 – a valid shift for technician 5002, and three rejected ones: overlap, before the hire date, and no active contract. The same rules are checked on `UPDATE`:
 
 ![T4](DBProject_345470181_329240709_328300504/step%204/images/07_Test_T4.png)
 
-- T5 – טכנאי 5001 במשרה חלקית (32 שעות): ארבע משמרות של 8 שעות באותו שבוע עוברות, החמישית (40 שעות) נדחית, ומשמרת בשבוע הבא עוברת:
+T5 – technician 5001 is part-time (32 hours): four 8-hour shifts in one week pass, the fifth (40 hours) is rejected, and a shift in the next week passes:
 
 ![T5](DBProject_345470181_329240709_328300504/step%204/images/08_Test_T5.png)
 
 ## D9. Helper function – fn_shift_minutes
 
-**תיאור:** פונקציית עזר שמחזירה את אורך המשמרת בדקות. שעות המשמרת נשמרות כטקסט `HH:MM` (שלב א׳). משמרת שהסיום שלה לפני ההתחלה עוברת את חצות (למשל 22:30–06:30 = 480 דקות). טקסט לא תקין זורק שגיאה. הטריגר `trg_employee_shift_check` משתמש בה.
+Returns the length of a shift in minutes. The hours are stored as `HH:MM` text; a shift that ends before it starts crosses midnight (22:30–06:30 = 480 minutes). Invalid text raises an error. Trigger 2 uses it. The proof is in the "Create programs" screenshot in [D1](#d1-changes-to-the-database--altertablesql).
 
-**הקוד** (`step 4/Helper_ShiftMinutes.sql`):
+<details>
+<summary><b>Code – Helper_ShiftMinutes.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2525,13 +2411,14 @@ SELECT fn_shift_minutes('08:00', '16:00') AS day_shift,
        fn_shift_minutes('22:30', '06:30') AS night_shift;
 ```
 
-**הוכחה:** בצילום "Creating the programs" ב-[D1](#d1-changes-to-the-database--altertablesql): משמרת בוקר 08:00–16:00 ומשמרת לילה 22:30–06:30 – שתיהן 480 דקות.
+</details>
 
 ## D10. Main program 1 – Main1_LabOnboarding.sql
 
-**תיאור:** בלוק `DO` שקורא לפרוצדורה `pr_onboard_lab_technicians` (עם משתני `INOUT`) ומדפיס את התוצאה. אחר כך הוא קורא לפונקציה `fn_lab_staffing_report('Hematology', 'workload')`, מקבל ממנה `REFCURSOR`, קורא אותו בלולאת `FETCH` ומדפיס את 10 הטכנאים העמוסים ביותר. כל שגיאה מודפסת ונזרקת מחדש (`RAISE`), כך שכל התוכנית מתבטלת. לפני התוכנית ואחריה הקובץ מציג את מצב המסד.
+A `DO` block that calls the procedure `pr_onboard_lab_technicians` and prints the result. Then it calls `fn_lab_staffing_report('Hematology', 'workload')`, reads the returned `REFCURSOR` in a `FETCH` loop, and prints the 10 most loaded technicians. Any error is printed and raised again, so the whole program is cancelled.
 
-**הקוד** (`step 4/Main1_LabOnboarding.sql`):
+<details>
+<summary><b>Code – Main1_LabOnboarding.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2640,15 +2527,25 @@ ORDER BY lt.employee_id
 LIMIT 6;
 ```
 
-**הוכחה:** לפני ההרצה – 500 טכנאים לא נקלטו, 0 חוזים, תקציב מעבדה 0. אחרי ההרצה – 0 לא נקלטו, 251 במשרה מלאה, 249 במשרה חלקית, 500 חוזים, ותקציב 80,663,060.94. בהמשך מופיעות שורות לדוגמה מהטבלאות שהתעדכנו:
+</details>
+
+**Proof:**
+
+| | Before | After |
+|-|-|-|
+| Technicians not onboarded | 500 | 0 |
+| Full-time / part-time technicians | 0 / 0 | 251 / 249 |
+| Contracts of technicians | 0 | 500 |
+| Lab budget | 0 | 80,663,060.94 |
 
 ![Main 1](DBProject_345470181_329240709_328300504/step%204/images/02_Main1_LabOnboarding.png)
 
 ## D11. Main program 2 – Main2_AnnualRaises.sql
 
-**תיאור:** בלוק `DO` שקורא לפונקציה `fn_calc_raise_pct` בלולאת `FOREACH` על 8 עובדים לדוגמה (תצוגה מקדימה). כל קריאה נמצאת בבלוק עם `EXCEPTION`, ולכן עובד בלי חוזה ועובד שלא קיים מדווחים בלי לעצור את התוכנית. אחר כך הבלוק קורא לפרוצדורה `pr_apply_annual_raises` לכל בית החולים ומדפיס סיכום. לפני התוכנית ואחריה הקובץ מציג את מצב המסד ואת שורות ה-Audit שהטריגר כתב.
+A `DO` block that calls `fn_calc_raise_pct` in a `FOREACH` loop for 8 sample employees (a preview). Every call is in a block with `EXCEPTION`, so an employee without a contract (2) and one who does not exist (999999) are reported without stopping the program. Then it calls `pr_apply_annual_raises` for the whole hospital and prints a summary.
 
-**הקוד** (`step 4/Main2_AnnualRaises.sql`):
+<details>
+<summary><b>Code – Main2_AnnualRaises.sql</b> (click to open)</summary>
 
 ```sql
 -- =====================================================================
@@ -2748,19 +2645,29 @@ WHERE employee_id IN (1, 4, 14, 33, 5001, 5002)
 ORDER BY employee_id;
 ```
 
-**הוכחה:** לפני ההרצה – 0 שורות Audit, השכר המקורי ו-`last_raise_on` ריק. אחרי ההרצה – 1,014 שורות Audit, 1,014 חוזים עם `last_raise_on`, סך המשכורות החודשי עלה מ-14,094,543.13 ל-14,540,718.48, וסך התקציבים ירד בעלות השנתית (5,354,104.20). אחוזי ההעלאה בטבלת ה-Audit זהים לתצוגה המקדימה של הפונקציה:
+</details>
+
+**Proof:**
+
+| | Before | After |
+|-|-|-|
+| Rows in `salary_audit` | 0 | 1,014 |
+| Monthly salaries, total | 14,094,543.13 | 14,540,718.48 |
+| Department budgets, total | 1,350,766,231.41 | 1,345,412,127.21 |
+
+The budgets dropped exactly by the yearly cost of the raises (5,354,104.20), and the percentages in the audit are the same as in the preview:
 
 ![Main 2](DBProject_345470181_329240709_328300504/step%204/images/03_Main2_AnnualRaises.png)
 
 ## D12. Backup 4
 
-`step 4/backup4.sql` – גיבוי `pg_dump` (SQL) של מסד ה-HR אחרי כל שלב ד׳: השינויים מ-`AlterTable.sql`, כל התוכניות והטריגרים, והנתונים אחרי שתי התוכניות הראשיות. כמו בשלב ג׳, סיסמת `lab_reader` ב-`USER MAPPING` הוחלפה בטקסט `REPLACE_WITH_LAB_READER_PASSWORD`.
+**Backup file: [`backup4.sql`](DBProject_345470181_329240709_328300504/step%204/backup4.sql)** – a `pg_dump` of the HR database after Stage D: the changes of `AlterTable.sql`, all the programs and triggers, and the data after both main programs. The `lab_reader` password is replaced with `REPLACE_WITH_LAB_READER_PASSWORD`.
 
-**נבדק:** הגיבוי שוחזר למסד ריק בלי שגיאות. אחרי עדכון הסיסמה במסד המשוחזר: 1,014 שורות ב-`salary_audit`, 20,500 חוזים, 751 עובדים במשרה מלאה ו-749 במשרה חלקית, כל 7 התוכניות ו-3 הטריגרים קיימים, ו-`fn_calc_raise_pct` רצה (ומחזירה 0% – העובד כבר קיבל העלאה השנה).
+**Tested:** restored into an empty database without errors: 1,014 rows in `salary_audit`, 20,500 contracts, 751 full-time and 749 part-time employees, and all 7 programs and 3 triggers.
 
 ## D13. Running Stage D
 
-קודם מקימים את המסד המשולב כמו בשלב ג׳ ([C12](#c12-running-stage-c)): שני השרתים, שחזור מסד המעבדה, המשתמש `lab_reader`, ומסד ה-HR מ-`backup3.sql`. אחר כך, מתוך התיקייה `step 4`:
+First build the integrated database as in [C12](#c12-running-stage-c), with the HR database from `backup3.sql`. Then, from the `step 4` folder:
 
 ```bash
 for f in AlterTable Helper_ShiftMinutes Function_CalcRaisePct Function_LabStaffingReport \
@@ -2771,7 +2678,7 @@ for f in AlterTable Helper_ShiftMinutes Function_CalcRaisePct Function_LabStaffi
 done
 ```
 
-**או** משחזרים את המצב הסופי ישירות מ-`backup4.sql`, במקום `backup3.sql`, ומעדכנים את הסיסמה:
+**Or** restore the final state from `backup4.sql` instead of `backup3.sql`:
 
 ```bash
 docker cp backup4.sql stage3_hr_db:/tmp/
@@ -2779,7 +2686,7 @@ docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -f /tmp/backup4.sql
 docker exec stage3_hr_db psql -U hr_admin -d hospital_hr -c "ALTER USER MAPPING FOR CURRENT_USER SERVER lab_server OPTIONS (SET password 'YOUR_LAB_READER_PASSWORD')"
 ```
 
-ב-pgAdmin, כדי לקרוא את ה-`REFCURSOR` צריך טרנזקציה פתוחה:
+In pgAdmin, reading the `REFCURSOR` needs an open transaction:
 
 ```sql
 BEGIN;
@@ -2788,275 +2695,205 @@ FETCH 10 FROM lab_staff_cur;
 COMMIT;
 ```
 
-## D14. Files and notes
+## D14. Notes
 
-| File | Purpose |
-|-|-|
-| `AlterTable.sql` | כל השינויים במסד בשלב ד׳ (Sequence, 2 עמודות, אילוץ, טבלת `salary_audit`) |
-| `Function_CalcRaisePct.sql` | פונקציה 1 – אחוז ההעלאה |
-| `Function_LabStaffingReport.sql` | פונקציה 2 – דוח איוש המעבדה (`REFCURSOR`) |
-| `Procedure_OnboardLabTechnicians.sql` | פרוצדורה 1 – קליטת טכנאי המעבדה |
-| `Procedure_ApplyAnnualRaises.sql` | פרוצדורה 2 – ההעלאות השנתיות |
-| `Trigger_ContractSalaryGuard.sql` | טריגר 1 (`UPDATE`) – כללי שכר וסיום חוזה + Audit |
-| `Trigger_EmployeeShiftCheck.sql` | טריגר 2 (`INSERT`/`UPDATE`) – כללי שיבוץ למשמרות |
-| `Helper_ShiftMinutes.sql` | פונקציית עזר – אורך משמרת |
-| `Main1_LabOnboarding.sql` | תוכנית ראשית 1 |
-| `Main2_AnnualRaises.sql` | תוכנית ראשית 2 |
-| `Tests.sql` | בדיקות T1–T9: הטריגרים, החריגות וההסתעפויות (כל אחת ב-`ROLLBACK`) |
-| `backup4.sql` | גיבוי מעודכן של מסד ה-HR (בלי סיסמה) |
-| `images/` | צילומי ההרצות שמופיעים בדוח |
-| `outputs/` | הפלט המלא (טקסט) של כל הרצה |
-
-**הערות:**
-- **שעון השרת:** השרת רץ ב-UTC. לכן `changed_at` ב-`salary_audit` מוקדם בשעתיים משעון ישראל.
-- **מספור:** כל בדיקה ב-`Tests.sql` מסתיימת ב-`ROLLBACK`, אבל מספרי Sequence/Identity שנלקחו בתוכה לא חוזרים (כך PostgreSQL עובד). לכן ב-T1 שורת ה-Audit החדשה מקבלת מספר גבוה מ-1,014.
-- **השפעה על שאילתות שלב ב׳:** אחרי הקליטה לטכנאים יש סוג משרה וחוזה, ולכן התוצאות של שאילתות שמבוססות על השכר הנוכחי (Q3, Q8) ועל סוג המשרה (Q5) משתנות. ב-Q7 הם לא מופיעים, כי החוזים שלהם פתוחים.
-- **כלל העומס:** נתוני המעבדה אחידים מאוד (38–44 הזמנות לכל טכנאי), ולכן אף טכנאי לא הגיע לדרגה של 16 שעות שבועיות. הענף קיים בקוד ומתועד.
-
+- **Server clock:** the server runs in UTC, so `changed_at` in `salary_audit` is two hours behind Israel time.
+- **Numbering:** `ROLLBACK` does not return sequence and identity numbers (this is how PostgreSQL works), so the audit row in T1 has a number above 1,014.
+- **Effect on Stage B queries:** the technicians now have an employment type and a contract, so the results of Q3, Q5 and Q8 change. They do not appear in Q7, because their contracts are open.
+- **Load rule:** the lab data is very uniform (38–44 orders per technician), so no technician reached the 16-hour level.
 
 ---
 
 # Stage E – Graphical user interface
 
-בשלב הזה בנינו אפליקציה גרפית לעבודה מול **המסד המשולב** של שלבים ג׳–ד׳: טבלאות ה-HR, הטבלאות המקשרות, טבלת ה-Audit של שלב ד׳, וטבלאות המעבדה שנקראות דרך ה-Foreign Tables. מהאפליקציה אפשר להוסיף, לשלוף, לעדכן ולמחוק נתונים בכל הטבלאות, להריץ את השאילתות של שלב ב׳ ואת הפונקציות והפרוצדורות של שלב ד׳, ולראות מה הטריגרים עשו.
-
-## Table of contents (Stage E)
-1. [Tools and way of work](#e1-tools-and-way-of-work)
-2. [Running the application](#e2-running-the-application)
-3. [Login and home screen](#e3-login-and-home-screen)
-4. [Table screens – names instead of numbers](#e4-table-screens--names-instead-of-numbers)
-5. [Insert](#e5-insert)
-6. [Update – fill in the key, the system loads the rest](#e6-update--fill-in-the-key-the-system-loads-the-rest)
-7. [Delete](#e7-delete)
-8. [Triggers and constraints in the screens](#e8-triggers-and-constraints-in-the-screens)
-9. [Integration tables and the lab system](#e9-integration-tables-and-the-lab-system)
-10. [Employee profile](#e10-employee-profile)
-11. [Queries screen (Stage B, Stage C)](#e11-queries-screen-stage-b-stage-c)
-12. [Procedures and functions screen (Stage D)](#e12-procedures-and-functions-screen-stage-d)
-13. [Tests](#e13-tests)
-14. [Files](#e14-files)
+An application for working with the **integrated database** of Stages C–D: the HR tables, the link tables, the salary audit and the lab tables. It can add, view, update and delete data, run the queries of Stage B and the programs of Stage D, and it shows what the triggers did.
 
 ## E1. Tools and way of work
 
-| כלי | שימוש |
+| Tool | Use |
 |-|-|
-| **Python 3** | שפת הקוד של האפליקציה |
-| **Flask** | שרת ווב קטן שרץ מקומית על המחשב (`127.0.0.1:5000`) ומציג את המסכים בדפדפן |
-| **psycopg 3** | הספרייה שמתחברת ל-PostgreSQL ומריצה את פקודות ה-SQL |
-| **Jinja2** (חלק מ-Flask) | תבניות ה-HTML של המסכים |
-| **HTML + CSS + מעט JavaScript** | העיצוב, ותיבות חיפוש בתוך רשימות נפתחות ארוכות (1,500 עובדים, 507 מחלקות) |
-| **Playwright + Edge** | צילום המסכים בדוח: סקריפט שמפעיל את האפליקציה בדפדפן אמיתי, כמו משתמש |
+| **Python 3** | The language of the application |
+| **Flask** | A small web server that runs locally (`127.0.0.1:5000`) and shows the screens in the browser |
+| **psycopg 3** | Connects to PostgreSQL and runs the SQL |
+| **Jinja2, HTML, CSS, JavaScript** | The templates and design of the screens, and the search boxes in long drop-down lists |
+| **Playwright + Edge** | Took the screenshots by running the application in a real browser |
 
-**למה אפליקציית ווב ולא Tkinter:** הדרישה מאפשרת כל שפה וכל כלי. דפדפן נותן טבלאות, טפסים ועיצוב נוחים יותר מ-Tkinter, והאפליקציה עדיין רצה מקומית על המחשב בלבד, בלי שרת חיצוני ובלי התקנה מיוחדת מעבר ל-Python. בשלב א׳ לא יצרנו מסכים, ולכן כל המסכים נבנו בשלב הזה.
+**Why a web application and not Tkinter:** a browser gives better tables, forms and design, and the application still runs only on the local computer.
 
-**איך האפליקציה בנויה:**
-
-| קובץ | תפקיד |
+| File | Role |
 |-|-|
-| `app.py` | כל המסכים (Routes): כניסה, בית, רשימה, הוספה, עדכון, מחיקה, פרופיל עובד, שאילתות, תוכניות |
-| `schema.py` | **תיאור של כל טבלה**: השדות של הטופס, המפתח, ושאילתת התצוגה עם `JOIN` שמחליפה מפתחות זרים בשמות |
-| `reports.py` | השאילתות של שלב ב׳ ושל שלב ג׳, והתוכניות של שלב ד׳ |
-| `db.py` | החיבור למסד, איסוף הודעות `RAISE NOTICE`, והפיכת שגיאות של המסד להודעות ברורות |
-| `templates/`, `static/` | תבניות ה-HTML, העיצוב (CSS) וה-JavaScript |
+| [`app.py`](DBProject_345470181_329240709_328300504/step%205/app/app.py) | All the screens (routes) |
+| [`schema.py`](DBProject_345470181_329240709_328300504/step%205/app/schema.py) | A description of every table: the form fields, the key, and a display query with `JOIN`s that shows names instead of foreign keys |
+| [`reports.py`](DBProject_345470181_329240709_328300504/step%205/app/reports.py) | The queries of Stages B–C and the programs of Stage D |
+| [`db.py`](DBProject_345470181_329240709_328300504/step%205/app/db.py) | The database connection, the `RAISE NOTICE` messages and clear error messages |
+| [`step 5/app/templates/`](DBProject_345470181_329240709_328300504/step%205/app/templates), [`step 5/app/static/`](DBProject_345470181_329240709_328300504/step%205/app/static) | HTML templates, CSS and JavaScript |
 
-מסכי ה-CRUD **כלליים**: מסך אחד של רשימה, אחד של טופס ואחד של מחיקה, שעובדים לכל טבלה לפי התיאור שלה ב-`schema.py`. לכן כל 13 הטבלאות של ה-HR מתנהגות אותו דבר, וכדי להוסיף טבלה מספיק לתאר אותה.
+The screens are **generic**: one list, one form and one delete screen work for every table, by its description in `schema.py`.
 
-**עקרונות:**
-- **כל פקודה היא SQL עם פרמטרים** (`%s`), ושמות הטבלאות והעמודות נבנים עם `psycopg.sql.Identifier`. ערך שהמשתמש מקליד אף פעם לא נכנס לטקסט של השאילתא.
-- **כל פעולה היא טרנזקציה אחת:** אם המסד דוחה אותה (אילוץ, מפתח זר או טריגר) – `ROLLBACK`, והמשתמש רואה הודעה ברורה ואת הטופס עם הערכים שהקליד.
-- **הכניסה היא משתמש PostgreSQL אמיתי:** האפליקציה מתחברת עם שם המשתמש והסיסמה שהוקלדו. הסיסמה נשמרת רק בזיכרון של האפליקציה, לא בקובץ ולא ב-Cookie.
+**Principles:**
+- **SQL with parameters** (`%s`), and table and column names built with `psycopg.sql.Identifier`. A value the user types never becomes part of the query text.
+- **Every action is one transaction.** If the database rejects it, there is a `ROLLBACK`, and the user sees a clear message and the form with the typed values.
+- **The login is a real PostgreSQL user.** The password is kept only in memory, not in a file or a cookie.
 
 ## E2. Running the application
 
-ההוראות המלאות נמצאות בקובץ [`step 5/HowToRun.md`](DBProject_345470181_329240709_328300504/step%205/HowToRun.md). בקצרה – מפעילים את המסד המשולב (C12, D13), ומתוך התיקייה `step 5`:
+Full instructions: [`HowToRun.md`](DBProject_345470181_329240709_328300504/step%205/HowToRun.md). In short – start the integrated database ([C12](#c12-running-stage-c), [D13](#d13-running-stage-d)), and from the `step 5` folder run [`run_app.ps1`](DBProject_345470181_329240709_328300504/step%205/run_app.ps1):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File run_app.ps1
 ```
 
-בהרצה הראשונה הסקריפט יוצר סביבה וירטואלית ומתקין את `flask` ו-`psycopg`. הדפדפן נפתח לבד בכתובת `http://127.0.0.1:5000`. נכנסים עם המשתמש `hr_admin` והסיסמה של מסד ה-HR.
+The first run creates a virtual environment and installs `flask` and `psycopg`. The browser opens at `http://127.0.0.1:5000`. Log in as `hr_admin` with the password of the HR database.
 
 ## E3. Login and home screen
 
-**מסך הכניסה:** שם משתמש וסיסמה של PostgreSQL. תחת "Server" אפשר לשנות שרת, פורט ומסד. סיסמה שגויה מציגה "Wrong user name or password".
+**Login:** a PostgreSQL user name and password. "Server" allows changing the host, port and database.
 
 ![Login](DBProject_345470181_329240709_328300504/step%205/images/01_Login.png)
 
-**מסך הבית** – הכניסה לכל מסכי המערכת. בתפריט הצד יש קישור לכל טבלה, לשאילתות ולתוכניות. במסך עצמו:
-- מספרים מרכזיים (עובדים, מחלקות, חוזים פעילים, טכנאים מקושרים, הסמכות שפגות ב-90 יום, שינויי שכר ב-Audit). כל מספר הוא קישור למסך המתאים.
-- התפלגות העובדים לפי סוג מחלקה וסוג משרה, ושינויי השכר האחרונים.
-- אריח לכל טבלה עם מספר השורות שלה וכפתורים: צפייה, הוספה, עדכון ומחיקה. טבלאות המעבדה מסומנות "read only".
+**Home:** the entry to every screen. It shows key numbers (each is a link), employees by department and employment type, the last salary changes, and a tile for every table with its actions. The lab tables are marked "read only".
 
 ![Home](DBProject_345470181_329240709_328300504/step%205/images/02_Home.png)
 
 ## E4. Table screens – names instead of numbers
 
-בכל רשימה **מפתחות זרים מוצגים כשמות**: שאילתת התצוגה של כל טבלה עושה `JOIN` לטבלה שהמפתח מצביע עליה. למשל ברשימת העובדים מוצגים שם המחלקה ושם התפקיד, ולא `department_id` ו-`position_id`. סוג המשרה (מלאה/חלקית) מחושב מטבלאות ה-ISA. גם המספר של הרשומה עצמה לא מוצג – הוא משמש רק לכפתורי העריכה והמחיקה.
+**Foreign keys are shown as names**, using `JOIN`s: the list of employees shows the department and position names, not their numbers.
 
 ![Employees](DBProject_345470181_329240709_328300504/step%205/images/03_List_Employees.png)
 
-בכל רשימה יש **חיפוש בכל העמודות**, **מיון** בלחיצה על כותרת עמודה (לחיצה נוספת הופכת את הכיוון) ו**דפים** של 25 שורות. החיפוש והמיון רצים במסד (`ILIKE`, `ORDER BY`, `LIMIT/OFFSET`), כך שגם טבלה של 40,000 שורות נטענת מהר. כאן – חיפוש "cohen", ממוין לפי תאריך הגיוס מהחדש לישן:
+Every list has **search** in all the columns, **sorting** by clicking a column title, and **pages** of 25 rows. They run in the database (`ILIKE`, `ORDER BY`, `LIMIT/OFFSET`), so a table of 40,000 rows is also fast. Here – a search for "cohen", newest hire date first:
 
 ![Search and sort](DBProject_345470181_329240709_328300504/step%205/images/04_List_Search_Sort.png)
 
-רשימת החוזים: שם העובד והמחלקה במקום `employee_id`, וסטטוס פעיל/הסתיים מחושב לפי `end_date`:
+The list of contracts, with a status (active / ended) calculated from `end_date`:
 
 ![Contracts](DBProject_345470181_329240709_328300504/step%205/images/05_List_Contracts.png)
 
 ## E5. Insert
 
-בטופס ההוספה **כל מפתח זר הוא רשימה נפתחת של שמות**. מעל רשימה ארוכה יש תיבת חיפוש: מקלידים חלק מהשם, והרשימה מסננת ובוחרת את התוצאה הראשונה. לטבלאות שהמפתח שלהן מוקלד ידנית (עובד, מחלקה, תפקיד, הסמכה, משמרת) המסך מציע את המספר הפנוי הבא, ובחוזים המספר נוצר ב-Sequence של שלב ד׳. תאריכים מקבלים ערך ברירת מחדל של היום, וסוג המחלקה הוא רשימה של שלושת הערכים שהאילוץ מתיר.
+**Every foreign key is a drop-down list of names**, with a search box above long lists. The screen suggests the next free number for a new record, and contract numbers come from the sequence of Stage D.
 
 ![Insert form](DBProject_345470181_329240709_328300504/step%205/images/06_Insert_Employee_Form.png)
 
-אחרי השמירה המסך עובר לרשומה החדשה, כפי שנשמרה במסד:
+After saving, the screen shows the new record as it was stored:
 
 ![Inserted](DBProject_345470181_329240709_328300504/step%205/images/07_Insert_Employee_Saved.png)
 
-סוג המשרה (ISA) נקבע במסך של טבלת המשנה. ברשימת העובדים של המסך הזה מוצגים רק עובדים שעדיין אין להם סוג משרה:
+The employment type (ISA) is set in the screen of the subclass table, which offers only employees without a type:
 
 ![Part-time](DBProject_345470181_329240709_328300504/step%205/images/08_Insert_Parttime_Saved.png)
 
 ## E6. Update – fill in the key, the system loads the rest
 
-כמו שהדרישה מבקשת: **המשתמש ממלא את המפתח, והמערכת מביאה את שאר השדות**. בחלק העליון של מסך העדכון ("Choose the record") בוחרים את המפתח – לפי שמות, לא לפי מספרים:
-- מפתח של עמודה אחת (עובד, מחלקה, הסמכה…) – רשימה של שמות.
-- מפתח מורכב (הסמכה של עובד, משמרת של עובד) – שדה לכל חלק של המפתח.
-- **חוזה** – בחירה בשני שלבים: קודם העובד, ואז רשימת החוזים שלו (נטענת מהשרת לפי העובד שנבחר).
+The user chooses the key, by name, and the system loads the other fields. A composite key has a field for each part. A contract is chosen in two steps: the employee, and then one of the employee's contracts.
 
 ![Choose key](DBProject_345470181_329240709_328300504/step%205/images/09_Update_Contract_ChooseKey.png)
 
-אחרי "Load the record" המסך שולף את הרשומה (`SELECT ... WHERE <key>`) וממלא את הטופס בערכים הנוכחיים. משנים ושומרים (`UPDATE ... WHERE <key>`):
+"Load the record" reads the record (`SELECT ... WHERE <key>`) and fills the form. Then the user changes it and saves (`UPDATE ... WHERE <key>`):
 
 ![Loaded](DBProject_345470181_329240709_328300504/step%205/images/10_Update_Contract_Loaded.png)
 
-בטבלאות שהמפתח שלהן הוא נתונים אמיתיים (משמרת של עובד: תאריך + משמרת + עובד; שם המחלקה במעבדה) אפשר לשנות גם את המפתח – המפתח הישן נשמר בשדות נסתרים, והעדכון נעשה לפיו.
-
 ## E7. Delete
 
-גם המחיקה מתחילה בבחירת המפתח (או בכפתור 🗑 ברשימה). המסך מציג את הרשומה עם השמות, ומוחק רק אחרי אישור:
+The screen shows the record with its names, and deletes only after a confirmation:
 
 ![Delete confirm](DBProject_345470181_329240709_328300504/step%205/images/15_Delete_Employee_Confirm.png)
 
 ![Deleted](DBProject_345470181_329240709_328300504/step%205/images/16_Delete_Employee_Done.png)
 
-אם רשומות אחרות עדיין משתמשות ברשומה, המסד דוחה את המחיקה (`FOREIGN KEY`), והמסך מסביר באיזו טבלה. כאן – ניסיון למחוק את מחלקת המעבדה, שיש בה 500 עובדים:
+If other records still use it, the database refuses (`FOREIGN KEY`), and the screen says in which table. Here – trying to delete the lab department, which has 500 employees:
 
 ![Delete refused](DBProject_345470181_329240709_328300504/step%205/images/14_Delete_Department_Refused.png)
 
 ## E8. Triggers and constraints in the screens
 
-הטריגרים של שלבים ג׳–ד׳ עובדים גם כשמשנים נתונים מהמסכים, והמסך מראה מה הם עשו:
-
-**`trg_contract_salary_guard`** – העלאת שכר של 5% בחוזה. הטריגר אישר את השינוי וכתב שורה ל-`salary_audit`. אחרי השמירה המסך קורא את השורה החדשה ומציג אותה (ההודעה הצהובה):
+**`trg_contract_salary_guard`** approves a 5% raise and writes it to `salary_audit`. The screen shows the new audit row (the yellow message):
 
 ![Salary trigger](DBProject_345470181_329240709_328300504/step%205/images/11_Update_Contract_Trigger_Audit.png)
 
-אותו טריגר **דוחה** הורדת שכר. ההודעה היא הטקסט של `RAISE EXCEPTION` מהטריגר, והטופס נשאר עם הערכים שהוקלדו:
+The same trigger **rejects** a salary cut. The message is the text of its `RAISE EXCEPTION`:
 
 ![Salary trigger rejects](DBProject_345470181_329240709_328300504/step%205/images/12_Update_Contract_Trigger_Rejects.png)
 
-**`trg_employee_shift_check`** – שיבוץ של העובדת החדשה למשמרת אתמול, לפני תאריך הגיוס שלה:
+**`trg_employee_shift_check`** rejects a shift before the hire date:
 
 ![Shift trigger](DBProject_345470181_329240709_328300504/step%205/images/13_Insert_Shift_Trigger_Rejects.png)
 
-**אילוצי `CHECK`** מוצגים במשפט ברור ולא בהודעה הטכנית של PostgreSQL. למשל אימייל בלי `@` מציג "The e-mail address is not valid", ושכר שלילי מציג "The salary must be greater than 0".
+**`CHECK` constraints** are shown as a clear sentence, for example "The salary must be greater than 0".
 
 ## E9. Integration tables and the lab system
 
-**הטבלאות המקשרות של שלב ג׳** עובדות כמו כל טבלה. ב-`employee_lab_technician` רואים את העובד ב-HR ואת הטכנאי במעבדה זה לצד זה (שם, התמחות), כשהנתונים של המעבדה נקראים מהמסד שלה דרך `postgres_fdw`:
+The link tables of Stage C work like any other table. `employee_lab_technician` shows the HR employee next to the lab technician, whose data is read from the lab through `postgres_fdw`:
 
 ![Link table](DBProject_345470181_329240709_328300504/step%205/images/17_Link_Employee_LabTechnician.png)
 
-הטריגר של שלב ג׳ בודק כל קישור מול המעבדה. כאן ניסינו לקשר עובד לטכנאי שהמעבדה רשמה כעובד אחר:
+The trigger of Stage C checks every link. Here we tried to link an employee to a technician that the lab registered as another employee:
 
 ![Link trigger](DBProject_345470181_329240709_328300504/step%205/images/18_Link_Trigger_Rejects.png)
 
-`lab_department_map` – שם המחלקה כפי שהמעבדה רושמת אותו, המחלקה ב-HR, ומספר ההזמנות של כל מחלקה במעבדה:
+`lab_department_map` – the department name in the lab, the HR department, and the number of orders:
 
 ![Department map](DBProject_345470181_329240709_328300504/step%205/images/19_Link_LabDepartmentMap.png)
 
-**טבלאות המעבדה** (טכנאים, הזמנות, מטופלים, קטלוג בדיקות, בדיקות בהזמנות) מוצגות **לקריאה בלבד**. זו ההחלטה של שיטה ב׳ בשלב ג׳: השרת הזר מוגדר `updatable 'false'`, והחיבור נעשה עם משתמש שיש לו רק `SELECT`. גם כאן מוצגים שמות: מסך ההזמנות מבוסס על המבט `v_lab_order_overview` של שלב ג׳ – שם המטופל, שם הטכנאי, והמחלקה המזמינה כמחלקת HR:
+**The lab tables are read only**, as decided in Stage C. The orders screen uses the view `v_lab_order_overview`:
 
 ![Lab orders](DBProject_345470181_329240709_328300504/step%205/images/20_Lab_Orders_ReadOnly.png)
 
 ## E10. Employee profile
 
-לחיצה על שם של עובד פותחת **פרופיל** שמרכז את כל המידע עליו מכל הטבלאות: מחלקה, תפקיד, סוג משרה, השכר הנוכחי, החוזים, ההסמכות (עם סטטוס בתוקף/פג), המשמרות האחרונות וה-Audit של השכר. לטכנאי מעבדה מוצג גם העומס שלו במערכת המעבדה, מהמבט `v_hr_lab_staff`. אחוז ההעלאה שמגיע לו עכשיו מחושב בפונקציה `fn_calc_raise_pct` של שלב ד׳. מהפרופיל יש כפתורים לעריכה, לחוזה חדש, להסמכה ולשיבוץ – הטופס נפתח כשהעובד כבר נבחר.
+Clicking an employee opens a profile with the data from all the tables: department, position, employment type, salary, contracts, certifications, last shifts and salary audit. A lab technician also has the workload from `v_hr_lab_staff`. The raise the employee deserves now is calculated by `fn_calc_raise_pct`.
 
 ![Profile](DBProject_345470181_329240709_328300504/step%205/images/21_Employee_Profile.png)
 
 ## E11. Queries screen (Stage B, Stage C)
 
-מסך השאילתות מציג את **כל 8 שאילתות ה-SELECT של שלב ב׳**, את 3 שאילתות ה-UPDATE ו-3 שאילתות ה-DELETE, ושתי שאילתות על המבטים של שלב ג׳. כל השאילתות רצות על המסד המשולב בלי שינוי.
+All 8 SELECT, 3 UPDATE and 3 DELETE queries of Stage B, and two queries on the views of Stage C.
 
 ![Queries](DBProject_345470181_329240709_328300504/step%205/images/22_Queries.png)
 
-שאילתת SELECT רצה מיד. המסך מציג את התיאור, את קוד ה-SQL (בלחיצה על "SQL"), את מספר השורות, את זמן הריצה ואת התוצאה. **Q3** – מחלקות שממוצע השכר הנוכחי בהן גבוה מהממוצע של בית החולים:
+A SELECT query shows its description, SQL code, number of rows, run time and result. **Q3** and **Q7**:
 
 ![Q3](DBProject_345470181_329240709_328300504/step%205/images/23_Query_Q3.png)
 
-**Q7** – עובדים שהחוזה האחרון שלהם הסתיים ולא חודש:
-
 ![Q7](DBProject_345470181_329240709_328300504/step%205/images/24_Query_Q7.png)
 
-שאילתות UPDATE ו-DELETE משנות נתונים, ולכן יש להן שתי אפשרויות: **Test run** (מריצה ועושה `ROLLBACK`, כדי לראות כמה שורות היו משתנות) או **Run and save** (`COMMIT`, אחרי אישור). המסך מראה גם את ההשפעה על הטריגר: **U1** (העלאה של 5%) הייתה משנה 120 חוזים, וכל שינוי שכר היה עובר בטריגר של שלב ד׳ ונרשם ב-`salary_audit` (120 שורות חדשות):
+UPDATE and DELETE queries change data, so they have two options: **Test run** (runs and does `ROLLBACK`) or **Run and save** (`COMMIT`, after a confirmation). **U1** would change 120 contracts, and the trigger would write 120 rows to `salary_audit`:
 
 ![U1](DBProject_345470181_329240709_328300504/step%205/images/25_Query_U1_TestRun.png)
 
 ## E12. Procedures and functions screen (Stage D)
 
-במסך הזה מריצים את **2 הפונקציות ו-2 הפרוצדורות** של שלב ד׳. לכל תוכנית יש תיאור, החתימה שלה, והפרמטרים כשדות בטופס (עובד, מחלקה והתמחות נבחרים לפי שם). הפרוצדורות משנות נתונים, ולכן גם להן יש Test run (ברירת המחדל) ו-Run and save. כל הודעות ה-`RAISE NOTICE` של התוכנית מוצגות מתחת לתוצאה.
+Runs the 2 functions and 2 procedures of Stage D, with their parameters as form fields. The procedures also have Test run (the default) and Run and save. The `RAISE NOTICE` messages appear below the result.
 
 ![Programs](DBProject_345470181_329240709_328300504/step%205/images/26_Programs.png)
 
-**פונקציה 1 – `fn_calc_raise_pct`:** אחוז ההעלאה של עובד בתאריך מסוים. המסך מציג גם את השכר הנוכחי ואת השכר אחרי ההעלאה. כאן הפונקציה מחזירה 0%, כי הטכנאי קיבל העלאה ב-14/12/2026, פחות מ-12 חודשים לפני התאריך שנבחר:
+**Function 1 – `fn_calc_raise_pct`** returns 0% here, because the technician got a raise less than 12 months before the chosen date:
 
 ![fn_calc_raise_pct](DBProject_345470181_329240709_328300504/step%205/images/27_Function_CalcRaisePct.png)
 
-**פונקציה 2 – `fn_lab_staffing_report`:** הפונקציה מחזירה `REFCURSOR`. המסך קורא לה, קורא את ה-Cursor עם `FETCH ALL` באותה טרנזקציה, ומציג את השורות – כאן טכנאי ההמטולוגיה ממוינים לפי שכר:
+**Function 2 – `fn_lab_staffing_report`** returns a `REFCURSOR`. The screen reads it with `FETCH ALL` in the same transaction:
 
 ![fn_lab_staffing_report](DBProject_345470181_329240709_328300504/step%205/images/28_Function_LabStaffingReport_RefCursor.png)
 
-**פרוצדורה 2 – `pr_apply_annual_raises`:** הרצת ניסיון למחלקת המעבדה בתאריך 15/01/2028 (שנה אחרי ההעלאה האחרונה, כדי שההעלאה תגיע לכולם). המסך מציג את פרמטרי ה-`INOUT` (500 עובדים קיבלו העלאה, העלות השנתית), ואת השורות שהטריגר כתב ל-`salary_audit` באותה טרנזקציה. בסוף נעשה `ROLLBACK`:
+**Procedure 2 – `pr_apply_annual_raises`**, a test run for the lab on 15/01/2028: 500 employees would get a raise. The screen shows the `INOUT` parameters and the audit rows, and ends with `ROLLBACK`:
 
 ![pr_apply_annual_raises](DBProject_345470181_329240709_328300504/step%205/images/29_Procedure_AnnualRaises_TestRun.png)
 
-**פרוצדורה 1 – `pr_onboard_lab_technicians`:** בגיבוי של שלב ד׳ כל הטכנאים כבר נקלטו, לכן הכנו מקרה במסכי ה-CRUD: לטכנאי אחד (Sample Technician A) מחקנו את רשומת המשרה החלקית ואת החוזה, ובטבלה המקשרת מחקנו את `onboarded_on`:
+**Procedure 1 – `pr_onboard_lab_technicians`:** all the technicians were already onboarded, so we prepared a case. For one technician (Sample Technician A) we deleted the part-time row and the contract, and cleared `onboarded_on`:
 
 ![Onboarded cleared](DBProject_345470181_329240709_328300504/step%205/images/30_Link_Onboarded_Cleared.png)
 
-הרצנו את הפרוצדורה עם Run and save. היא מצאה את הטכנאי, קלטה אותו מחדש למשרה חלקית לפי העומס שלו במעבדה, יצרה לו חוזה והגדילה את תקציב המעבדה. המסך מציג את פרמטרי ה-`INOUT`, את השינויים בטבלאות ואת הודעות הפרוצדורה:
+The procedure (Run and save) found the technician, created the part-time row and the contract again, and increased the budget of the lab:
 
 ![pr_onboard_lab_technicians](DBProject_345470181_329240709_328300504/step%205/images/31_Procedure_Onboard_Saved.png)
 
-הפרופיל של הטכנאי אחרי הקליטה – סוג משרה וחוזה חדש:
+The profile after the onboarding:
 
 ![After onboarding](DBProject_345470181_329240709_328300504/step%205/images/32_Profile_After_Onboarding.png)
 
 ## E13. Tests
 
-כל הבדיקות רצו על מסד ששוחזר מ-`backup4.sql` (שני השרתים של שלב ג׳):
-- **כל המסכים נטענים:** סקריפט פתח 90 דפים – הרשימה של כל 18 הטבלאות (גם עם חיפוש, מיון ודף 3), כל טופס הוספה, עדכון ומחיקה, כל 16 השאילתות, הפרופיל ומסך התוכניות. כולם החזירו תשובה תקינה. הדף האיטי ביותר נטען בפחות משנייה.
-- **CRUD בכל טבלה שאפשר לשנות:** סקריפט הוסיף, עדכן ומחק רשומת בדיקה בכל אחת מ-13 הטבלאות, כולל שינוי של מפתח מורכב, ובדק את התגובה של כל טריגר ואילוץ (33 צעדים, כולם הצליחו). כל רשומות הבדיקה נמחקו בסוף.
-- **התרחישים שבצילומים** הורצו בדפדפן Edge אמיתי (Playwright): הקלדה בשדות, בחירה ברשימות ולחיצה על הכפתורים – כמו משתמש.
-
-## E14. Files
-
-| File | Purpose |
-|-|-|
-| `step 5/app/app.py` | האפליקציה: כל המסכים |
-| `step 5/app/schema.py` | התיאור של כל הטבלאות: שדות, מפתחות ושאילתות תצוגה עם שמות |
-| `step 5/app/reports.py` | השאילתות של שלבים ב׳–ג׳ והתוכניות של שלב ד׳ |
-| `step 5/app/db.py` | חיבור למסד והודעות שגיאה ברורות |
-| `step 5/app/icons.py` | אייקונים (SVG) |
-| `step 5/app/templates/` | 12 תבניות HTML של המסכים |
-| `step 5/app/static/` | `style.css`, `app.js` |
-| `step 5/app/requirements.txt` | החבילות: `flask`, `psycopg[binary]` |
-| `step 5/run_app.ps1` | התקנה (בפעם הראשונה) והפעלה בפקודה אחת |
-| `step 5/HowToRun.md` | הוראות הכניסה וההפעלה |
-| `step 5/images/` | 32 צילומי מסך של המסכים וההפעלה שלהם |
-
-**הערות:**
-- הצילומים צולמו בדפדפן Edge בגודל 1440×900. הנתונים בהם הם של `backup4.sql`, ולכן התאריכים הם של סוף 2026.
-- הצילומים של העדכון והמחיקה צולמו על נתוני בדיקה (העובדת Noa Barak נוספה ונמחקה). ההעלאה של 5% בחוזה של Reinhold Jayne והקליטה מחדש של Sample Technician A נשמרו במסד הבדיקה המקומי בלבד – `backup4.sql` לא השתנה.
+All the tests ran on a database restored from `backup4.sql`:
+- **All the screens load:** a script opened 90 pages – the lists of all 18 tables, every form, all 16 queries, the profile and the programs. The slowest page took less than a second.
+- **CRUD in every table that can be changed:** a script added, updated and deleted a test record in each of the 13 tables, and checked every trigger and constraint (33 steps, all passed). The test records were deleted.
+- **The scenarios in the screenshots** ran in a real Edge browser, like a user. The changes were saved only in the local test database; `backup4.sql` did not change.

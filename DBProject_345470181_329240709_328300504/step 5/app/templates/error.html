@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Error{% endblock %}
+{% block heading %}{{ icon('alert') }} Something went wrong{% endblock %}
+{% block content %}
+<section class="card">
+  <p>{{ message }}</p>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('home') }}">{{ icon('home') }}Home</a>
+    <a class="btn secondary" href="{{ url_for('login') }}">{{ icon('lock') }}Log in again</a>
+  </div>
+</section>
+{% endblock %}

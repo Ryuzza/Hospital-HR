@@ -1,0 +1,97 @@
+{# ---------------------------------------------------------------- inputs #}
+{% macro field_input(f, value, opts, prefix='') -%}
+  {%- set name = prefix ~ f.name -%}
+  {%- set v = '' if value is none else value -%}
+  {%- if f.kind == 'select' -%}
+    <select id="{{ name }}" name="{{ name }}" data-search {% if f.required %}required{% endif %}>
+      <option value="">{{ '— choose —' if f.required else '— none —' }}</option>
+      {%- if f.choices %}
+        {%- for c in f.choices %}<option value="{{ c }}" {% if c == v|string %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      {%- else %}
+        {%- for val, label in opts.get(f.name, []) %}<option value="{{ val }}" {% if val|string == v|string %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      {%- endif %}
+    </select>
+  {%- elif f.kind == 'int' -%}
+    <input id="{{ name }}" name="{{ name }}" type="number" step="1" value="{{ v }}"
+           {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %}
+           {% if f.required %}required{% endif %}>
+  {%- elif f.kind == 'money' -%}
+    <input id="{{ name }}" name="{{ name }}" type="number" step="0.01" value="{{ v }}"
+           {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.required %}required{% endif %}>
+  {%- elif f.kind == 'date' -%}
+    <input id="{{ name }}" name="{{ name }}" type="date" value="{{ v }}" {% if f.required %}required{% endif %}>
+  {%- elif f.kind == 'time' -%}
+    <input id="{{ name }}" name="{{ name }}" type="time" value="{{ v }}" {% if f.required %}required{% endif %}>
+  {%- else -%}
+    <input id="{{ name }}" name="{{ name }}" type="{{ 'email' if f.kind == 'email' else 'text' }}" value="{{ v }}"
+           {% if f.maxlength %}maxlength="{{ f.maxlength }}"{% endif %}
+           {% if f.datalist %}list="{{ name }}__list" autocomplete="off"{% endif %} {% if f.required %}required{% endif %}>
+    {%- if f.datalist %}
+      <datalist id="{{ name }}__list">{% for val, label in opts.get(f.name ~ '__list', []) %}<option value="{{ val }}"></option>{% endfor %}</datalist>
+    {%- endif %}
+  {%- endif -%}
+{%- endmacro %}
+
+{# ---------------------------------------------------- "find by key" form #}
+{% macro key_form(t, key, kopts, action, button) -%}
+<form class="card keyform" method="get" action="{{ action }}">
+  <div class="card-head">
+    <h2>{{ icon('key') }} Choose the record</h2>
+    <p class="muted">Fill in the key of the record – the system loads all its other fields.</p>
+  </div>
+  <div class="grid">
+    {% for f in t.key_fields %}
+      {% if f.parent %}
+        <label class="fld"><span>{{ f.parent[0] }}</span>
+          <select id="parent_{{ f.name }}" data-search data-child="k_{{ f.name }}"
+                  data-api="{{ url_for('api_options', name=f.lookup) }}">
+            <option value="">— choose —</option>
+            {% for val, label in kopts.get(f.name ~ '__parent', []) %}
+              <option value="{{ val }}" {% if val|string == kopts.get(f.name ~ '__parent_value')|string %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+        <label class="fld"><span>{{ f.label }}</span>
+          <select id="k_{{ f.name }}" name="k_{{ f.name }}" required>
+            <option value="">— choose the {{ f.parent[0]|lower }} first —</option>
+            {% for val, label in kopts.get(f.name, []) %}
+              <option value="{{ val }}" {% if key and val|string == key[f.name]|string %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+      {% elif f.name in kopts %}
+        <label class="fld"><span>{{ f.label }}</span>
+          <select id="k_{{ f.name }}" name="k_{{ f.name }}" data-search required>
+            <option value="">— choose —</option>
+            {% for val, label in kopts[f.name] %}
+              <option value="{{ val }}" {% if key and val|string == key[f.name]|string %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+      {% else %}
+        <label class="fld"><span>{{ f.label }}</span>
+          <input id="k_{{ f.name }}" name="k_{{ f.name }}" type="{{ 'date' if f.kind == 'date' else 'number' }}"
+                 value="{{ key[f.name] if key else '' }}" required></label>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <div class="actions"><button class="btn" type="submit">{{ icon('search') }}{{ button }}</button></div>
+</form>
+{%- endmacro %}
+
+{# ---------------------------------------------------------- result table #}
+{% macro result_table(cols, rows, empty='No rows.') -%}
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr>{% for c in cols %}<th>{{ c|replace('_', ' ') }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>{% for v in r %}{% set b = badge(v, cols[loop.index0]) %}
+          <td class="{{ 'num' if v is number else '' }}">{% if b %}<span class="badge {{ b }}">{{ fmt(v) }}</span>{% else %}{{ fmt(v, cols[loop.index0]) }}{% endif %}</td>
+        {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="empty">{{ icon('info') }} {{ empty }}</div>
+  {% endif %}
+{%- endmacro %}

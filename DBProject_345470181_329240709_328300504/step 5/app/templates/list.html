@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.title }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('home') }}">Home</a> / {{ t.group }}{% endblock %}
+{% block heading %}{{ icon(t.icon) }} {{ t.title }}{% endblock %}
+{% block content %}
+{% if t.note %}<div class="flash info">{{ icon('lock' if t.readonly else 'info') }}<span>{{ t.note }}</span></div>{% endif %}
+
+<div class="toolbar">
+  <form class="search" method="get">
+    {{ icon('search') }}
+    <input name="q" value="{{ q }}" placeholder="Search in all columns…" autofocus>
+    <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ 'desc' if desc else 'asc' }}">
+    {% if q %}<a class="clear" href="{{ url_for('table_list', slug=t.slug) }}">clear</a>{% endif %}
+  </form>
+  <div class="toolbar-actions">
+    {% if t.can_insert %}<a class="btn" href="{{ url_for('table_new', slug=t.slug) }}">{{ icon('plus') }}Add</a>{% endif %}
+    {% if t.can_update %}<a class="btn secondary" href="{{ url_for('table_edit', slug=t.slug) }}">{{ icon('edit') }}Update by key</a>{% endif %}
+    {% if t.can_delete %}<a class="btn secondary" href="{{ url_for('table_delete', slug=t.slug) }}">{{ icon('trash') }}Delete by key</a>{% endif %}
+  </div>
+</div>
+
+{% if error %}<div class="flash error">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+<div class="card flush">
+  <div class="table-meta">
+    <span><b>{{ fmt(total) }}</b> {{ 'record' if total == 1 else 'records' }}{% if q %} matching “{{ q }}”{% endif %}</span>
+    <span class="muted">Click a column title to sort</span>
+  </div>
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr>
+      {% for c in show %}
+        {% set is_sorted = (c == sort) %}
+        <th><a href="{{ url_for('table_list', slug=t.slug, q=q, sort=c, dir='asc' if (is_sorted and desc) or not is_sorted else 'desc') }}"
+               class="{{ 'sorted' if is_sorted else '' }}">{{ c }}{% if is_sorted %}<span class="arrow">{{ '▼' if desc else '▲' }}</span>{% endif %}</a></th>
+      {% endfor %}
+      {% if t.profile or t.can_update or t.can_delete %}<th class="act-col"></th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for it in items %}
+      {% set kargs = {} %}{% for k, v in it.key.items() %}{% set _ = kargs.update({'k_' ~ k: v}) %}{% endfor %}
+      <tr>
+        {% for v in it['values'] %}{% set col = show[loop.index0] %}{% set b = badge(v, col) %}
+          <td class="{{ 'num' if v is number else '' }}">
+            {%- if loop.first and t.profile -%}<a href="{{ url_for('employee_profile', employee_id=it.key['employee_id']) }}">{{ fmt(v, col) }}</a>
+            {%- elif b %}<span class="badge {{ b }}">{{ fmt(v) }}</span>
+            {%- else %}{{ fmt(v, col) }}{% endif -%}
+          </td>
+        {% endfor %}
+        {% if t.profile or t.can_update or t.can_delete %}
+        <td class="act-col">
+          {% if t.profile %}<a class="icon-btn" title="Employee profile" href="{{ url_for('employee_profile', employee_id=it.key['employee_id']) }}">{{ icon('user') }}</a>{% endif %}
+          {% if t.can_update %}<a class="icon-btn" title="Edit" href="{{ url_for('table_edit', slug=t.slug, **kargs) }}">{{ icon('edit') }}</a>{% endif %}
+          {% if t.can_delete %}<a class="icon-btn danger" title="Delete" href="{{ url_for('table_delete', slug=t.slug, **kargs) }}">{{ icon('trash') }}</a>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="{{ show|length + 1 }}" class="empty-row">{{ icon('info') }} No records{% if q %} match “{{ q }}”{% endif %}.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if pages > 1 %}
+  <div class="pager">
+    {% set base = dict(slug=t.slug, q=q, sort=sort, dir='desc' if desc else 'asc') %}
+    <a class="btn secondary {{ 'disabled' if page == 1 }}" href="{{ url_for('table_list', page=1, **base) }}">« First</a>
+    <a class="btn secondary {{ 'disabled' if page == 1 }}" href="{{ url_for('table_list', page=page - 1, **base) }}">‹ Previous</a>
+    <span>Page <b>{{ page }}</b> of {{ fmt(pages) }}</span>
+    <a class="btn secondary {{ 'disabled' if page == pages }}" href="{{ url_for('table_list', page=page + 1, **base) }}">Next ›</a>
+    <a class="btn secondary {{ 'disabled' if page == pages }}" href="{{ url_for('table_list', page=pages, **base) }}">Last »</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

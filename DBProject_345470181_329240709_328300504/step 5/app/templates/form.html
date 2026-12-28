@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m with context %}
+{% block title %}{{ 'Add to' if mode == 'new' else 'Update' }} {{ t.title }}{% endblock %}
+{% block crumbs %}<a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('table_list', slug=t.slug) }}">{{ t.title }}</a> / {{ 'Add' if mode == 'new' else 'Update' }}{% endblock %}
+{% block heading %}{{ icon('plus' if mode == 'new' else 'edit') }} {{ 'Add to' if mode == 'new' else 'Update' }} “{{ t.title }}”{% endblock %}
+{% block content %}
+
+{% if mode == 'edit' %}
+  {{ m.key_form(t, key, kopts, url_for('table_edit', slug=t.slug), 'Load the record') }}
+{% endif %}
+
+{% if error %}<div class="flash error">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+{% if record is not none %}
+<form class="card" method="post" action="{{ url_for('table_new', slug=t.slug) if mode == 'new' else url_for('table_edit', slug=t.slug) }}">
+  <div class="card-head">
+    <h2>{{ icon(t.icon) }} {{ 'New record' if mode == 'new' else 'Record details' }}</h2>
+    {% if mode == 'edit' %}<p class="muted">The current values were loaded from the database. Change what you need and save.</p>
+    {% else %}<p class="muted">Fields marked with <span class="req">*</span> are required.</p>{% endif %}
+  </div>
+  {% if mode == 'edit' %}
+    {% for f in t.key_fields %}<input type="hidden" name="old_{{ f.name }}" value="{{ key[f.name] }}">{% endfor %}
+  {% endif %}
+  <div class="grid">
+    {% for f in t.fields if not f.serial and not (mode == 'edit' and f.name in t.key and not t.editable_key) %}
+      <label class="fld {{ 'wide' if f.kind == 'select' and f.lookup in ('employee', 'employee_no_type', 'employee_not_linked', 'lab_technician') else '' }}">
+        <span>{{ f.label }}{% if f.required %} <span class="req">*</span>{% endif %}
+          {% if f.auto_id and mode == 'new' %}<em class="hint">next free number</em>{% endif %}</span>
+        {{ m.field_input(f, record.get(f.name), opts) }}
+        {% if f.help %}<small class="help">{{ f.help }}</small>{% endif %}
+      </label>
+    {% endfor %}
+  </div>
+  <div class="actions">
+    <button class="btn" type="submit">{{ icon('ok') }}{{ 'Add the record' if mode == 'new' else 'Save the changes' }}</button>
+    <a class="btn secondary" href="{{ url_for('table_list', slug=t.slug) }}">{{ icon('back') }}Back to the list</a>
+    {% if mode == 'edit' and t.can_delete %}
+      {% set kargs = {} %}{% for k in t.key %}{% set _ = kargs.update({'k_' ~ k: key[k]}) %}{% endfor %}
+      <a class="btn danger-outline" href="{{ url_for('table_delete', slug=t.slug, **kargs) }}">{{ icon('trash') }}Delete…</a>
+    {% endif %}
+    {% if mode == 'edit' and t.profile %}
+      <a class="btn secondary" href="{{ url_for('employee_profile', employee_id=key['employee_id']) }}">{{ icon('user') }}Employee profile</a>
+    {% endif %}
+  </div>
+</form>
+{% endif %}
+{% endblock %}

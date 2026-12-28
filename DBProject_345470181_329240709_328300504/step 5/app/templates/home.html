@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Home{% endblock %}
+{% block crumbs %}Welcome{% endblock %}
+{% block heading %}Hospital HR – home{% endblock %}
+{% block content %}
+<div class="kpis">
+  <a class="kpi" href="{{ url_for('table_list', slug='employee') }}"><span class="kpi-icon teal">{{ icon('users') }}</span>
+    <span><b>{{ fmt(kpi[0]) }}</b><small>Employees</small></span></a>
+  <a class="kpi" href="{{ url_for('table_list', slug='department') }}"><span class="kpi-icon blue">{{ icon('building') }}</span>
+    <span><b>{{ fmt(kpi[1]) }}</b><small>Departments</small></span></a>
+  <a class="kpi" href="{{ url_for('table_list', slug='contract') }}"><span class="kpi-icon violet">{{ icon('file') }}</span>
+    <span><b>{{ fmt(kpi[2]) }}</b><small>Active contracts</small></span></a>
+  <a class="kpi" href="{{ url_for('table_list', slug='employee_lab_technician') }}"><span class="kpi-icon amber">{{ icon('link') }}</span>
+    <span><b>{{ fmt(kpi[3]) }}</b><small>Lab technicians linked</small></span></a>
+  <a class="kpi" href="{{ url_for('table_list', slug='employee_certification', sort='Expires') }}"><span class="kpi-icon red">{{ icon('award') }}</span>
+    <span><b>{{ fmt(kpi[4]) }}</b><small>Certifications expiring in 90 days</small></span></a>
+  <a class="kpi" href="{{ url_for('table_list', slug='salary_audit') }}"><span class="kpi-icon slate">{{ icon('shield') }}</span>
+    <span><b>{{ fmt(kpi[5]) }}</b><small>Audited salary changes</small></span></a>
+</div>
+
+<div class="cols">
+  <section class="card">
+    <div class="card-head"><h2>{{ icon('building') }} Employees by department type</h2></div>
+    {% set top = by_type[0][1] if by_type else 1 %}
+    {% for typ, n in by_type %}
+      <div class="bar-row"><span class="badge {{ badge(typ, 'Type') }}">{{ typ }}</span>
+        <div class="bar"><i style="width: {{ (100 * n / (top or 1))|round(1) }}%"></i></div><b>{{ fmt(n) }}</b></div>
+    {% endfor %}
+    <div class="card-head sub"><h2>{{ icon('badge') }} Employment type</h2></div>
+    {% set tot = (employment[0] + employment[1] + employment[2]) or 1 %}
+    <div class="stack">
+      <i class="blue" style="width: {{ 100 * employment[0] / tot }}%"></i>
+      <i class="violet" style="width: {{ 100 * employment[1] / tot }}%"></i>
+      <i class="grey" style="width: {{ 100 * employment[2] / tot }}%"></i>
+    </div>
+    <div class="legend"><span><i class="blue"></i>Full-time {{ fmt(employment[0]) }}</span>
+      <span><i class="violet"></i>Part-time {{ fmt(employment[1]) }}</span>
+      <span><i class="grey"></i>Not set {{ fmt(employment[2]) }}</span></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ icon('shield') }} Latest salary changes</h2>
+      <a class="link" href="{{ url_for('table_list', slug='salary_audit') }}">All {{ icon('chevron', 'icon tiny') }}</a></div>
+    <table class="data compact">
+      <thead><tr><th>When</th><th>Employee</th><th class="num">Old</th><th class="num">New</th><th class="num">Change</th></tr></thead>
+      <tbody>
+      {% for when, name, old, new, pct, eid in audit %}
+        <tr><td>{{ fmt(when) }}</td><td><a href="{{ url_for('employee_profile', employee_id=eid) }}">{{ name }}</a></td>
+          <td class="num">{{ fmt(old) }}</td><td class="num">{{ fmt(new) }}</td>
+          <td class="num"><span class="badge green">+{{ fmt(pct) }}%</span></td></tr>
+      {% else %}<tr><td colspan="5" class="muted">No salary changes yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<div class="tool-row">
+  <a class="tool" href="{{ url_for('queries') }}"><span class="kpi-icon blue">{{ icon('chart') }}</span>
+    <span><b>Queries</b><small>The SELECT, UPDATE and DELETE queries of Stage B and the view queries of Stage C</small></span>{{ icon('chevron') }}</a>
+  <a class="tool" href="{{ url_for('programs') }}"><span class="kpi-icon amber">{{ icon('zap') }}</span>
+    <span><b>Procedures &amp; functions</b><small>Run the PL/pgSQL programs of Stage D and see what they changed</small></span>{{ icon('chevron') }}</a>
+</div>
+
+{% for group, tables in nav %}
+  <h3 class="group-title">{{ group }}</h3>
+  <div class="tiles">
+    {% for t in tables %}
+      <div class="tile">
+        <a class="tile-main" href="{{ url_for('table_list', slug=t.slug) }}">
+          <span class="tile-icon">{{ icon(t.icon) }}</span>
+          <span><b>{{ t.title }}</b>
+            <small>{% if counts[t.slug] is none %}<span class="badge red">lab offline</span>{% else %}{{ fmt(counts[t.slug]) }} rows{% endif %}</small></span>
+        </a>
+        <div class="tile-actions">
+          <a href="{{ url_for('table_list', slug=t.slug) }}" title="Browse">{{ icon('eye') }}</a>
+          {% if t.can_insert %}<a href="{{ url_for('table_new', slug=t.slug) }}" title="Add">{{ icon('plus') }}</a>{% endif %}
+          {% if t.can_update %}<a href="{{ url_for('table_edit', slug=t.slug) }}" title="Update">{{ icon('edit') }}</a>{% endif %}
+          {% if t.can_delete %}<a href="{{ url_for('table_delete', slug=t.slug) }}" title="Delete">{{ icon('trash') }}</a>{% endif %}
+          {% if t.readonly %}<span class="badge grey">read only</span>{% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endfor %}
+{% if not lab_ok %}<div class="flash error">{{ icon('alert') }}<span>The lab database cannot be reached right now, so the lab tables are not available.</span></div>{% endif %}
+{% endblock %}
